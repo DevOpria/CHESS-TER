@@ -13,32 +13,28 @@ export interface RuleContext {
 
 export interface Rule {
   readonly id: string;
-  /**
-   * Модификация ходов до их применения: например, генерация рокировки и en passant.
-   * Возвращает дополнительные «псевдо-легальные» ходы.
-   */
   generateMoves?(ctx: RuleContext, pseudo: Move[]): Move[];
-  /** Фильтр: убрать ходы, нарушающие правило (например, король под шахом). */
   filterLegalMoves?(ctx: RuleContext, moves: Move[]): Move[];
-  /** Хук перед применением хода. Может запретить или дополнить. */
   onBeforeMove?(ctx: RuleContext, move: Move): { allowed: boolean; extraMoves?: Move[] };
-  /** Хук после применения — меняет снимок состояния (например, права рокировки). */
+
+  /**
+   * Применение спецэффектов хода ПОСЛЕ базового переноса фигуры from→to.
+   * Здесь рокировка двигает ладью, en passant снимает пешку, превращение
+   * заменяет фигуру и т.п. Возвращает (опционально) новую фигуру, которая
+   * должна оказаться на to (для превращения), и/или id снятой фигуры.
+   */
+  applyMove?(
+    ctx: RuleContext,
+    move: Move,
+    board: Board,
+    next: MutableSnapshot
+  ): {
+    placedPiece?: Piece | null;   // если правило хочет заменить фигуру на to
+    capturedSquare?: Square;      // если правило хочет снять фигуру с клетки
+  } | void;
+
   onAfterMove?(ctx: RuleContext, move: Move, next: MutableSnapshot): void;
-  /** Оценка завершения игры (мат, пат, ничья). */
   evaluateStatus?(ctx: RuleContext, next: MutableSnapshot, hasLegalMoves: boolean): {
     status?: { kind: 'checkmate' | 'stalemate' | 'draw'; winner?: Color; reason?: string };
   };
 }
-
-export interface MutableSnapshot {
-  castlingRights: Record<Color, { kingSide: boolean; queenSide: boolean }>;
-  enPassantTarget: Square | null;
-  halfMoveClock: number;
-  positionHistory: string[];
-  moveHistory: Move[];
-  board: Board;
-  sideToMove: Color;
-  skippedNextTurn?: boolean;
-}
-
-export type { BoardSnapshot };

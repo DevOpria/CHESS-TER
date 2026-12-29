@@ -49,6 +49,7 @@ export interface MoveRecord {
   readonly move: Move;
   readonly san: string;
   readonly snapshotAfter: BoardSnapshot;
+  readonly statusAfter: GameStatus;   // ← добавить
 }
 
 export interface BoardSnapshot {
@@ -66,8 +67,9 @@ export interface BoardSnapshot {
 export interface GameState {
   readonly board: BoardSnapshot;
   readonly history: MoveRecord[];
-  readonly historyIndex: number; // для undo/redo
+  readonly historyIndex: number;
   readonly status: GameStatus;
+  readonly initialSnapshot: BoardSnapshot;   // ← новое
 }
 
 export function squaresEqual(a: Square, b: Square): boolean {

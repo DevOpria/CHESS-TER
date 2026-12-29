@@ -1,6 +1,6 @@
 import { Board } from './board';
 import type {
-  BoardSnapshot, Color, GameState, GameStatus, Move, MoveRecord, PieceId, Square,
+  BoardSnapshot, Color, GameState, GameStatus, Move, MoveRecord, Piece, Square,
 } from './types';
 import { MoveFlag, squareToAlgebraic } from './types';
 import type { Rule, MutableSnapshot } from './rules/Rule';
@@ -32,22 +32,20 @@ export function createInitialState(config: EngineConfig = {}): GameState {
   const width = config.width ?? 8;
   const height = config.height ?? 8;
 
-  const pieces: Array<{ piece: import('./types').Piece; square: Square }> = [];
-  // Standard placement для 8x8. Для нестандартных — только "пешки+фигуры на краях".
+  const pieces: Array<{ piece: Piece; square: Square }> = [];
   const backRank: string[] = [];
   const standardBack = ['rook', 'knight', 'bishop', 'queen', 'king', 'bishop', 'knight', 'rook'];
   if (width === 8) {
     for (let i = 0; i < 8; i++) backRank.push(standardBack[i]!);
   } else {
-    // Пропорционально: ставим ферзя в центр, короля рядом, остальное — как получится.
     for (let f = 0; f < width; f++) {
       if (f < 4) backRank.push(['rook', 'knight', 'bishop', 'queen'][f]!);
       else if (f >= width - 4) backRank.push([null, 'bishop', 'knight', 'rook'][f - (width - 4)] ?? 'rook');
-      else backRank.push('pawn'); // заглушка для широких досок (не рекомендуется без настройки)
+      else backRank.push('pawn');
     }
   }
 
-  const mk = (kind: string, color: Color): import('./types').Piece => ({
+  const mk = (kind: string, color: Color): Piece => ({
     id: nextId(kind),
     kind,
     color,
@@ -84,6 +82,7 @@ export function createInitialState(config: EngineConfig = {}): GameState {
     history: [],
     historyIndex: 0,
     status: { kind: 'playing' },
+    initialSnapshot: snapshot,
   };
 }
 
@@ -156,7 +155,7 @@ export function applyMove(
   board.remove(move.from);
 
   // Превращение
-  let placedPiece = movedPiece;
+  let placedPiece: Piece = movedPiece;
   if (move.promotion) {
     const ctor = PIECE_REGISTRY.getPiece(move.promotion);
     if (!ctor) return state;
@@ -239,7 +238,7 @@ export function applyMove(
   // SAN
   const san = toSAN(state, move, rules, board, status);
 
-  const record: MoveRecord = { move, san, snapshotAfter: newSnapshot };
+  const record: MoveRecord = { move, san, snapshotAfter: newSnapshot, statusAfter: status };
   const newHistory = state.history.slice(0, state.historyIndex).concat(record);
 
   if (events) {
@@ -254,18 +253,22 @@ export function applyMove(
     history: newHistory,
     historyIndex: newHistory.length,
     status,
+    initialSnapshot: state.initialSnapshot,
   };
 }
 
 export function undo(state: GameState): GameState {
   if (state.historyIndex === 0) return state;
   const idx = state.historyIndex - 1;
-  const snap = idx === 0 ? createInitialState().board : state.history[idx - 1]!.snapshotAfter;
+  const prev = idx > 0 ? state.history[idx - 1]! : null;
+  const snap = prev ? prev.snapshotAfter : state.initialSnapshot;
+  const status = prev ? prev.statusAfter : { kind: 'playing' as const };
   return {
     board: snap,
     history: state.history,
     historyIndex: idx,
-    status: { kind: 'playing' }, // TODO-статус — пересчитать при необходимости
+    status,
+    initialSnapshot: state.initialSnapshot,
   };
 }
 
@@ -276,7 +279,8 @@ export function redo(state: GameState): GameState {
     board: record.snapshotAfter,
     history: state.history,
     historyIndex: state.historyIndex + 1,
-    status: { kind: 'playing' },
+    status: record.statusAfter,
+    initialSnapshot: state.initialSnapshot,
   };
 }
 

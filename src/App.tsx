@@ -3,6 +3,7 @@ import { Board } from './ui/Board';
 import { Status } from './ui/Status';
 import { MoveHistory } from './ui/MoveHistory';
 import { Controls } from './ui/Controls';
+import { VersionBadge } from './ui/VersionBadge';
 import styles from './App.module.css';
 
 export default function App() {
@@ -21,6 +22,7 @@ export default function App() {
           <MoveHistory />
         </aside>
       </main>
+      <VersionBadge />
     </div>
   );
 }
