@@ -116,6 +116,52 @@ export function computePositionKey(
   return `${sideToMove}|${cr}|${ep}|${entries.join('|')}`;
 }
 
+/** Пересчёт статуса игры после изменения доски. */
+function evaluateStatusFor(
+  board: Board,
+  sideToMove: Color,
+  castlingRights: Record<Color, { kingSide: boolean; queenSide: boolean }>,
+  enPassantTarget: Square | null,
+  halfMoveClock: number,
+  positionHistory: string[],
+  moveHistory: Move[],
+  rules: Rule[]
+): GameStatus {
+  // Если одного из королей нет на доске — это конец игры.
+  const whiteKing = board.findKing('white');
+  const blackKing = board.findKing('black');
+  if (!whiteKing || !blackKing) {
+    const winner: Color = whiteKing ? 'white' : 'black';
+    return { kind: 'checkmate', winner, reason: 'king captured' };
+  }
+
+  const ctx = buildRuleContext(
+    board, sideToMove, castlingRights, enPassantTarget,
+    halfMoveClock, positionHistory, moveHistory, rules
+  );
+  const legal = getLegalMoves(ctx, rules);
+  const hasLegal = legal.length > 0;
+  const inCheck = CheckRule.isInCheck(board, sideToMove);
+
+  if (!hasLegal) {
+    return inCheck
+      ? { kind: 'checkmate', winner: sideToMove === 'white' ? 'black' : 'white' }
+      : { kind: 'stalemate' };
+  }
+
+  for (const rule of rules) {
+    if (rule.evaluateStatus) {
+      const r = rule.evaluateStatus(ctx, {
+        castlingRights, enPassantTarget, halfMoveClock,
+        positionHistory, moveHistory, board, sideToMove,
+      }, hasLegal);
+      if (r.status) return r.status;
+    }
+  }
+
+  return { kind: 'playing' };
+}
+
 export function playCard(
   state: GameState,
   cardInstanceId: string,
@@ -135,12 +181,15 @@ export function playCard(
     chingisKhansKnights(board, color);
   }
 
-  // Если consumesTurn === false — ход остаётся у того же игрока.
   const newSide: Color = def.consumesTurn
     ? (color === 'white' ? 'black' : 'white')
     : color;
 
+  const posHistory = state.history.slice(0, state.historyIndex).map(r => r.snapshotAfter.positionKey);
+  const moveHistory = state.history.slice(0, state.historyIndex).map(r => r.move);
   const newPosKey = computePositionKey(board, newSide, state.board.castlingRights, null);
+  const fullPosHistory = [...posHistory, newPosKey];
+
   const newSnapshot: BoardSnapshot = {
     width: state.board.width,
     height: state.board.height,
@@ -157,21 +206,26 @@ export function playCard(
     black: state.hands.black.filter((_, i) => !(color === 'black' && i === idx)),
   };
 
+  // Пересчёт статуса: карта могла поставить шах/мат или оставить без короля.
+  const status = evaluateStatusFor(
+    board, newSide, state.board.castlingRights, null,
+    state.board.halfMoveClock + 1, fullPosHistory, moveHistory, rules
+  );
+
   if (events) {
     events.emit({
       type: 'onMoveMade',
       move: { from: { file: 0, rank: 0 }, to: { file: 0, rank: 0 }, pieceId: 'card', flags: 0 },
     });
+    if (status.kind !== 'playing') events.emit({ type: 'onGameOver', status });
   }
 
-  const nextState: GameState = {
+  return {
     ...state,
     board: newSnapshot,
     hands: newHands,
-    status: { kind: 'playing' },
+    status,
   };
-  void rules;
-  return nextState;
 }
 
 export function applyMove(
@@ -204,6 +258,9 @@ export function applyMove(
   if (!movedPiece) return state;
 
   const capturedPiece = move.capturedId ? board.findPiece(move.capturedId)?.piece : undefined;
+
+  // Короля съесть нельзя — защита от бага с картами.
+  if (capturedPiece?.kind === 'king') return state;
 
   if ((move.flags & MoveFlag.EnPassant) !== 0) {
     const dir = movedPiece.color === 'white' ? -1 : 1;
@@ -271,27 +328,11 @@ export function applyMove(
     positionKey: newPosKey,
   };
 
-  let status: GameStatus = { kind: 'playing' };
-  const nextCtx = buildRuleContext(
+  const status = evaluateStatusFor(
     board, newSide, mutable.castlingRights, mutable.enPassantTarget,
     mutable.halfMoveClock, mutable.positionHistory, mutable.moveHistory, rules
   );
-  const legalMovesForNext = getLegalMoves(nextCtx, rules);
-  const hasLegal = legalMovesForNext.length > 0;
-
   const inCheck = CheckRule.isInCheck(board, newSide);
-  if (!hasLegal) {
-    status = inCheck
-      ? { kind: 'checkmate', winner: newSide === 'white' ? 'black' : 'white' }
-      : { kind: 'stalemate' };
-  } else {
-    for (const rule of rules) {
-      if (rule.evaluateStatus) {
-        const r = rule.evaluateStatus(nextCtx, { ...mutable, board }, hasLegal);
-        if (r.status) { status = r.status; break; }
-      }
-    }
-  }
 
   const san = toSAN(state, move, rules, board, status);
 

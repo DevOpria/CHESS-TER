@@ -19,6 +19,7 @@ export function generatePseudoMoves(
     const to: Square = { file: f, rank: r };
     const target = board.get(to);
     if (target && target.color === piece.color) continue;
+    if (target && target.kind === 'king' && target.color !== piece.color) continue;
     const flags =
       getMoveFlags(piece, board, square, to) |
       (target ? MoveFlag.Capture : MoveFlag.Normal);
@@ -56,12 +57,6 @@ export function buildRuleContext(
   };
 }
 
-/**
- * Полная цепочка:
- * 1) псевдо-ходы для каждой фигуры sideToMove
- * 2) rule.generateMoves расширяет (рокировка, en passant, превращения)
- * 3) rule.filterLegalMoves отсекает (шах)
- */
 export function getLegalMoves(
   ctx: RuleContext,
   rules: Rule[]
