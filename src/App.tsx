@@ -3,6 +3,7 @@ import { Board } from './ui/Board';
 import { Status } from './ui/Status';
 import { MoveHistory } from './ui/MoveHistory';
 import { Controls } from './ui/Controls';
+import { Hand } from './ui/Hand';
 import { VersionBadge } from './ui/VersionBadge';
 import styles from './App.module.css';
 
@@ -19,6 +20,7 @@ export default function App() {
         <aside className={styles.sidebar}>
           <Status />
           <Controls />
+          <Hand />
           <MoveHistory />
         </aside>
       </main>

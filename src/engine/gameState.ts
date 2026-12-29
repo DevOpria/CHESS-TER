@@ -1,6 +1,6 @@
 import { Board } from './board';
 import type {
-  BoardSnapshot, Color, GameState, GameStatus, Move, MoveRecord, Piece, Square,
+  BoardSnapshot, Color, GameState, GameStatus, Move, MoveRecord, Piece, Square, CardInstance,
 } from './types';
 import { MoveFlag, squareToAlgebraic } from './types';
 import type { Rule, MutableSnapshot } from './rules/Rule';
@@ -10,8 +10,8 @@ import { defaultRuleSet } from './rules/defaultRuleSet';
 import { PIECE_REGISTRY } from './registry';
 import { toSAN } from './notation';
 import type { EventBus } from './events';
+import { CARD_DEFS, chingisKhansKnights } from './cards/registry';
 
-// Импорт фигур, чтобы зарегистрироваться (side-effect)
 import './registry';
 
 export interface EngineConfig {
@@ -27,7 +27,13 @@ function nextId(prefix: string): string {
   return `${prefix}-${pieceCounter}`;
 }
 
-/** Создаёт стартовую позицию. */
+function initialHands(): Record<Color, CardInstance[]> {
+  return {
+    white: [{ id: 'debut-chingis-knights', owner: 'white' }],
+    black: [],
+  };
+}
+
 export function createInitialState(config: EngineConfig = {}): GameState {
   const width = config.width ?? 8;
   const height = config.height ?? 8;
@@ -83,6 +89,7 @@ export function createInitialState(config: EngineConfig = {}): GameState {
     historyIndex: 0,
     status: { kind: 'playing' },
     initialSnapshot: snapshot,
+    hands: initialHands(),
   };
 }
 
@@ -109,7 +116,60 @@ export function computePositionKey(
   return `${sideToMove}|${cr}|${ep}|${entries.join('|')}`;
 }
 
-/** Применить ход: чистая функция, возвращает новое состояние. */
+export function playCard(
+  state: GameState,
+  cardInstanceId: string,
+  rules: Rule[] = defaultRuleSet(),
+  events?: EventBus
+): GameState {
+  const color = state.board.sideToMove;
+  const hand = state.hands[color];
+  const idx = hand.findIndex(c => c.id === cardInstanceId);
+  if (idx === -1) return state;
+
+  const def = CARD_DEFS[cardInstanceId];
+  if (!def || !def.isPlayable(color)) return state;
+
+  const board = boardFromSnapshot(state.board);
+  if (cardInstanceId === 'debut-chingis-knights') {
+    chingisKhansKnights(board, color);
+  }
+
+  const newSide: Color = color === 'white' ? 'black' : 'white';
+  const newPosKey = computePositionKey(board, newSide, state.board.castlingRights, null);
+  const newSnapshot: BoardSnapshot = {
+    width: state.board.width,
+    height: state.board.height,
+    pieces: snapshotBoard(board),
+    sideToMove: newSide,
+    castlingRights: state.board.castlingRights,
+    enPassantTarget: null,
+    halfMoveClock: state.board.halfMoveClock + 1,
+    positionKey: newPosKey,
+  };
+
+  const newHands: Record<Color, CardInstance[]> = {
+    white: state.hands.white.filter((_, i) => !(color === 'white' && i === idx)),
+    black: state.hands.black.filter((_, i) => !(color === 'black' && i === idx)),
+  };
+
+  if (events) {
+    events.emit({
+      type: 'onMoveMade',
+      move: { from: { file: 0, rank: 0 }, to: { file: 0, rank: 0 }, pieceId: 'card', flags: 0 },
+    });
+  }
+
+  const nextState: GameState = {
+    ...state,
+    board: newSnapshot,
+    hands: newHands,
+    status: { kind: 'playing' },
+  };
+  void rules;
+  return nextState;
+}
+
 export function applyMove(
   state: GameState,
   move: Move,
@@ -129,7 +189,6 @@ export function applyMove(
     rules
   );
 
-  // onBeforeMove
   for (const r of rules) {
     if (r.onBeforeMove) {
       const res = r.onBeforeMove(ctx, move);
@@ -140,10 +199,8 @@ export function applyMove(
   const movedPiece = board.get(move.from);
   if (!movedPiece) return state;
 
-  // выполним на клоне
   const capturedPiece = move.capturedId ? board.findPiece(move.capturedId)?.piece : undefined;
 
-  // EN PASSANT — снять пешку
   if ((move.flags & MoveFlag.EnPassant) !== 0) {
     const dir = movedPiece.color === 'white' ? -1 : 1;
     board.remove({ file: move.to.file, rank: move.to.rank + dir });
@@ -154,7 +211,6 @@ export function applyMove(
 
   board.remove(move.from);
 
-  // Превращение
   let placedPiece: Piece = movedPiece;
   if (move.promotion) {
     const ctor = PIECE_REGISTRY.getPiece(move.promotion);
@@ -170,7 +226,6 @@ export function applyMove(
   }
   board.set(move.to, placedPiece);
 
-  // Рокировка: переместить ладью
   if ((move.flags & MoveFlag.CastleKingside) !== 0) {
     const rank = move.from.rank;
     const rook = board.remove({ file: board.width - 1, rank });
@@ -212,7 +267,6 @@ export function applyMove(
     positionKey: newPosKey,
   };
 
-  // Статус
   let status: GameStatus = { kind: 'playing' };
   const nextCtx = buildRuleContext(
     board, newSide, mutable.castlingRights, mutable.enPassantTarget,
@@ -235,7 +289,6 @@ export function applyMove(
     }
   }
 
-  // SAN
   const san = toSAN(state, move, rules, board, status);
 
   const record: MoveRecord = { move, san, snapshotAfter: newSnapshot, statusAfter: status };
@@ -254,6 +307,7 @@ export function applyMove(
     historyIndex: newHistory.length,
     status,
     initialSnapshot: state.initialSnapshot,
+    hands: state.hands,
   };
 }
 
@@ -269,6 +323,7 @@ export function undo(state: GameState): GameState {
     historyIndex: idx,
     status,
     initialSnapshot: state.initialSnapshot,
+    hands: state.hands,
   };
 }
 
@@ -281,6 +336,7 @@ export function redo(state: GameState): GameState {
     historyIndex: state.historyIndex + 1,
     status: record.statusAfter,
     initialSnapshot: state.initialSnapshot,
+    hands: state.hands,
   };
 }
 

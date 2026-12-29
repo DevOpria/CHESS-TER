@@ -1,10 +1,8 @@
-// src/version.ts
 export const GAME_VERSION = {
   phase: 'alpha' as 'alpha' | 'beta' | 'release',
   major: 0,
-  minor: 1,
+  minor: 2,
   patch: 0,
-  /** Показывать ли версию в UI */
   visible: true,
 } as const;
 

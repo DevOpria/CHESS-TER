@@ -1,21 +1,25 @@
 export type Color = 'white' | 'black';
 
 export interface Square {
-  readonly file: number; // 0..width-1
-  readonly rank: number; // 0..height-1
+  readonly file: number;
+  readonly rank: number;
 }
 
 export type PieceId = string;
-
-/** Идентификатор типа фигуры. Регистрируется в PIECE_REGISTRY. */
 export type PieceKind = string;
 
 export interface Piece {
   readonly id: PieceId;
   readonly kind: PieceKind;
   readonly color: Color;
-  /** Произвольные данные (например, "hasMoved" для рокировки, магические заряды). */
   readonly data: Readonly<Record<string, unknown>>;
+}
+
+export type CardId = string;
+
+export interface CardInstance {
+  readonly id: CardId;
+  readonly owner: Color;
 }
 
 export const enum MoveFlag {
@@ -35,7 +39,6 @@ export interface Move {
   readonly capturedId?: PieceId;
   readonly promotion?: PieceKind;
   readonly flags: number;
-  /** Дополнительные метаданные (например, при "пропуске хода"). */
   readonly meta?: Readonly<Record<string, unknown>>;
 }
 
@@ -49,7 +52,7 @@ export interface MoveRecord {
   readonly move: Move;
   readonly san: string;
   readonly snapshotAfter: BoardSnapshot;
-  readonly statusAfter: GameStatus;   // ← добавить
+  readonly statusAfter: GameStatus;
 }
 
 export interface BoardSnapshot {
@@ -60,7 +63,6 @@ export interface BoardSnapshot {
   readonly castlingRights: Readonly<Record<Color, { kingSide: boolean; queenSide: boolean }>>;
   readonly enPassantTarget: Square | null;
   readonly halfMoveClock: number;
-  /** Хеш позиции для повторения. */
   readonly positionKey: string;
 }
 
@@ -69,7 +71,8 @@ export interface GameState {
   readonly history: MoveRecord[];
   readonly historyIndex: number;
   readonly status: GameStatus;
-  readonly initialSnapshot: BoardSnapshot;   // ← новое
+  readonly initialSnapshot: BoardSnapshot;
+  readonly hands: Readonly<Record<Color, readonly CardInstance[]>>;
 }
 
 export function squaresEqual(a: Square, b: Square): boolean {

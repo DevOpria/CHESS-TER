@@ -1,0 +1,57 @@
+.hand {
+  background: #2a2a2a;
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #bbb;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.empty {
+  font-size: 12px;
+  color: #666;
+  font-style: italic;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  padding: 8px 10px;
+  background: linear-gradient(135deg, #3a2a5a 0%, #2a1a4a 100%);
+  border: 1px solid #6a4aaa;
+  border-radius: 6px;
+  color: #eee;
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(106, 74, 170, 0.4);
+}
+
+.cardTitle {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cardDesc {
+  font-size: 11px;
+  color: #bbb;
+}

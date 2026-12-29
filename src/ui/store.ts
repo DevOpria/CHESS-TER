@@ -1,9 +1,11 @@
 import { create } from 'zustand';
 import type { GameState, Move, Square } from '@engine/types';
-import { applyMove, createInitialState, redo as engineRedo, undo as engineUndo } from '@engine/gameState';
+import {
+  applyMove, createInitialState, redo as engineRedo, undo as engineUndo,
+  playCard, boardFromSnapshot,
+} from '@engine/gameState';
 import { defaultRuleSet } from '@engine/rules/defaultRuleSet';
 import { getLegalMoves, buildRuleContext } from '@engine/moveGeneration';
-import { boardFromSnapshot } from '@engine/gameState';
 import { EventBus } from '@engine/events';
 import type { Rule } from '@engine/rules/Rule';
 
@@ -17,6 +19,7 @@ interface EngineSlice {
 
   selectSquare: (sq: Square | null) => void;
   tryMoveTo: (sq: Square) => void;
+  playCardById: (id: string) => void;
   undo: () => void;
   redo: () => void;
   newGame: () => void;
@@ -46,10 +49,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
     const legal = getLegalMoves(ctx, rules).filter(m =>
       m.from.file === sq.file && m.from.rank === sq.rank
     );
-    set({
-      selectedSquare: sq,
-      legalTargets: legal.map(m => m.to),
-    });
+    set({ selectedSquare: sq, legalTargets: legal.map(m => m.to) });
   },
 
   tryMoveTo: (sq) => {
@@ -67,24 +67,21 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       m.from.file === selectedSquare.file && m.from.rank === selectedSquare.rank &&
       m.to.file === sq.file && m.to.rank === sq.rank
     );
-    // Если превращение — берём первого кандидата (Q), в будущем UI диалог.
     const chosen = candidates[0];
     if (!chosen) { set({ selectedSquare: null, legalTargets: [] }); return; }
     const next = applyMove(game, chosen, rules, events);
-    set({
-      game: next,
-      selectedSquare: null,
-      legalTargets: [],
-      lastMove: chosen,
-    });
+    set({ game: next, selectedSquare: null, legalTargets: [], lastMove: chosen });
+  },
+
+  playCardById: (id) => {
+    const { game, rules, events } = get();
+    const next = playCard(game, id, rules, events);
+    set({ game: next, selectedSquare: null, legalTargets: [] });
   },
 
   undo: () => {
-    const { game, rules } = get();
-    const next = engineUndo(game);
-    // пересчитать статус — упрощённо:
-    set({ game: next, selectedSquare: null, legalTargets: [] });
-    void rules;
+    const { game } = get();
+    set({ game: engineUndo(game), selectedSquare: null, legalTargets: [] });
   },
 
   redo: () => {
