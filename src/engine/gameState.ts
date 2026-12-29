@@ -127,7 +127,6 @@ function evaluateStatusFor(
   moveHistory: Move[],
   rules: Rule[]
 ): GameStatus {
-  // Если одного из королей нет на доске — это конец игры.
   const whiteKing = board.findKing('white');
   const blackKing = board.findKing('black');
   if (!whiteKing || !blackKing) {
@@ -177,8 +176,22 @@ export function playCard(
   if (!def || !def.isPlayable(color)) return state;
 
   const board = boardFromSnapshot(state.board);
+
+  // Глобальное правило: карту нельзя разыграть, если на доске есть шах
+  // (любому из королей) — если карта явно не разрешает.
+  const anyKingInCheck =
+    CheckRule.isInCheck(board, 'white') || CheckRule.isInCheck(board, 'black');
+  if (anyKingInCheck && !def.canPlayInCheck) {
+    return state;
+  }
+
   if (cardInstanceId === 'debut-chingis-knights') {
     chingisKhansKnights(board, color);
+  }
+
+  // Нельзя оставлять свой король под шахом после эффекта карты.
+  if (CheckRule.isInCheck(board, color)) {
+    return state;
   }
 
   const newSide: Color = def.consumesTurn
@@ -206,7 +219,6 @@ export function playCard(
     black: state.hands.black.filter((_, i) => !(color === 'black' && i === idx)),
   };
 
-  // Пересчёт статуса: карта могла поставить шах/мат или оставить без короля.
   const status = evaluateStatusFor(
     board, newSide, state.board.castlingRights, null,
     state.board.halfMoveClock + 1, fullPosHistory, moveHistory, rules
@@ -259,7 +271,7 @@ export function applyMove(
 
   const capturedPiece = move.capturedId ? board.findPiece(move.capturedId)?.piece : undefined;
 
-  // Короля съесть нельзя — защита от бага с картами.
+  // Короля съесть нельзя.
   if (capturedPiece?.kind === 'king') return state;
 
   if ((move.flags & MoveFlag.EnPassant) !== 0) {

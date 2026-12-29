@@ -21,6 +21,15 @@
   font-style: italic;
 }
 
+.warning {
+  font-size: 11px;
+  color: #ff8a8a;
+  background: rgba(255, 0, 0, 0.12);
+  border: 1px solid rgba(255, 0, 0, 0.3);
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+
 .cards {
   display: flex;
   flex-direction: column;
@@ -41,9 +50,20 @@
   transition: transform 0.1s ease, box-shadow 0.1s ease;
 }
 
-.card:hover {
+.card:hover:not(:disabled) {
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(106, 74, 170, 0.4);
+}
+
+.cardBlocked {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.5);
+}
+
+.cardBlocked:hover {
+  transform: none;
+  box-shadow: none;
 }
 
 .cardTitle {
