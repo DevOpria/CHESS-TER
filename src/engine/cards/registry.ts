@@ -7,6 +7,7 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     title: 'Дебют коней Чингисхана',
     description: 'Заполняет все свободные клетки вашей половины конями.',
     isPlayable: () => true,
+    consumesTurn: true,
   },
 };
 

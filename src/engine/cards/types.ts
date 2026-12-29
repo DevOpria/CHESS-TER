@@ -6,5 +6,8 @@ export interface CardDef {
   readonly id: CardId;
   readonly title: string;
   readonly description: string;
-  readonly isPlayable: (color: Color) => boolean;
+  /** Может ли карта быть разыграна за этот цвет в текущей позиции. */
+  isPlayable: (color: Color) => boolean;
+  /** Тратит ли карта ход (передаёт очередь сопернику). */
+  readonly consumesTurn: boolean;
 }

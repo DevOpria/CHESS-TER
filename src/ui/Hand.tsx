@@ -35,6 +35,9 @@ export function Hand() {
             >
               <span className={styles.cardTitle}>{def.title}</span>
               <span className={styles.cardDesc}>{def.description}</span>
+              <span className={styles.cardTurn}>
+                {def.consumesTurn ? 'тратит ход' : 'не тратит ход'}
+              </span>
             </button>
           );
         })}

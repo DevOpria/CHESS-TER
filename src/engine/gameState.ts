@@ -135,7 +135,11 @@ export function playCard(
     chingisKhansKnights(board, color);
   }
 
-  const newSide: Color = color === 'white' ? 'black' : 'white';
+  // Если consumesTurn === false — ход остаётся у того же игрока.
+  const newSide: Color = def.consumesTurn
+    ? (color === 'white' ? 'black' : 'white')
+    : color;
+
   const newPosKey = computePositionKey(board, newSide, state.board.castlingRights, null);
   const newSnapshot: BoardSnapshot = {
     width: state.board.width,
