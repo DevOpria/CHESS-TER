@@ -30,6 +30,7 @@ export const enum MoveFlag {
   CastleQueenside = 1 << 3,
   Promotion = 1 << 4,
   PawnDoublePush = 1 << 5,
+  Card = 1 << 6,
 }
 
 export interface Move {
@@ -39,6 +40,7 @@ export interface Move {
   readonly capturedId?: PieceId;
   readonly promotion?: PieceKind;
   readonly flags: number;
+  readonly cardId?: CardId;
   readonly meta?: Readonly<Record<string, unknown>>;
 }
 
@@ -53,6 +55,8 @@ export interface MoveRecord {
   readonly san: string;
   readonly snapshotAfter: BoardSnapshot;
   readonly statusAfter: GameStatus;
+  /** Если запись — разыгрывание карты, здесь её id и владелец. */
+  readonly cardId?: CardId;
 }
 
 export interface BoardSnapshot {
@@ -64,6 +68,7 @@ export interface BoardSnapshot {
   readonly enPassantTarget: Square | null;
   readonly halfMoveClock: number;
   readonly positionKey: string;
+  readonly hands: Readonly<Record<Color, readonly CardInstance[]>>;
 }
 
 export interface GameState {

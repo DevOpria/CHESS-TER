@@ -66,6 +66,7 @@ export function createInitialState(config: EngineConfig = {}): GameState {
   }
 
   const board = Board.from(width, height, pieces);
+  const hands = initialHands();
   const snapshot: BoardSnapshot = {
     width,
     height,
@@ -81,6 +82,7 @@ export function createInitialState(config: EngineConfig = {}): GameState {
       white: { kingSide: true, queenSide: true },
       black: { kingSide: true, queenSide: true },
     }, null),
+    hands,
   };
 
   return {
@@ -89,7 +91,7 @@ export function createInitialState(config: EngineConfig = {}): GameState {
     historyIndex: 0,
     status: { kind: 'playing' },
     initialSnapshot: snapshot,
-    hands: initialHands(),
+    hands,
   };
 }
 
@@ -116,7 +118,6 @@ export function computePositionKey(
   return `${sideToMove}|${cr}|${ep}|${entries.join('|')}`;
 }
 
-/** Пересчёт статуса игры после изменения доски. */
 function evaluateStatusFor(
   board: Board,
   sideToMove: Color,
@@ -177,8 +178,6 @@ export function playCard(
 
   const board = boardFromSnapshot(state.board);
 
-  // Глобальное правило: карту нельзя разыграть, если на доске есть шах
-  // (любому из королей) — если карта явно не разрешает.
   const anyKingInCheck =
     CheckRule.isInCheck(board, 'white') || CheckRule.isInCheck(board, 'black');
   if (anyKingInCheck && !def.canPlayInCheck) {
@@ -189,7 +188,6 @@ export function playCard(
     chingisKhansKnights(board, color);
   }
 
-  // Нельзя оставлять свой король под шахом после эффекта карты.
   if (CheckRule.isInCheck(board, color)) {
     return state;
   }
@@ -203,6 +201,11 @@ export function playCard(
   const newPosKey = computePositionKey(board, newSide, state.board.castlingRights, null);
   const fullPosHistory = [...posHistory, newPosKey];
 
+  const newHands: Record<Color, CardInstance[]> = {
+    white: state.hands.white.filter((_, i) => !(color === 'white' && i === idx)),
+    black: state.hands.black.filter((_, i) => !(color === 'black' && i === idx)),
+  };
+
   const newSnapshot: BoardSnapshot = {
     width: state.board.width,
     height: state.board.height,
@@ -212,11 +215,7 @@ export function playCard(
     enPassantTarget: null,
     halfMoveClock: state.board.halfMoveClock + 1,
     positionKey: newPosKey,
-  };
-
-  const newHands: Record<Color, CardInstance[]> = {
-    white: state.hands.white.filter((_, i) => !(color === 'white' && i === idx)),
-    black: state.hands.black.filter((_, i) => !(color === 'black' && i === idx)),
+    hands: newHands,
   };
 
   const status = evaluateStatusFor(
@@ -224,19 +223,35 @@ export function playCard(
     state.board.halfMoveClock + 1, fullPosHistory, moveHistory, rules
   );
 
+  const cardMove: Move = {
+    from: { file: 0, rank: 0 },
+    to: { file: 0, rank: 0 },
+    pieceId: 'card',
+    flags: MoveFlag.Card,
+    cardId: cardInstanceId,
+    meta: { owner: color, title: def.title },
+  };
+  const record: MoveRecord = {
+    move: cardMove,
+    san: `[${def.title}]`,
+    snapshotAfter: newSnapshot,
+    statusAfter: status,
+    cardId: cardInstanceId,
+  };
+  const newHistory = state.history.slice(0, state.historyIndex).concat(record);
+
   if (events) {
-    events.emit({
-      type: 'onMoveMade',
-      move: { from: { file: 0, rank: 0 }, to: { file: 0, rank: 0 }, pieceId: 'card', flags: 0 },
-    });
+    events.emit({ type: 'onMoveMade', move: cardMove });
     if (status.kind !== 'playing') events.emit({ type: 'onGameOver', status });
   }
 
   return {
-    ...state,
     board: newSnapshot,
-    hands: newHands,
+    history: newHistory,
+    historyIndex: newHistory.length,
     status,
+    initialSnapshot: state.initialSnapshot,
+    hands: newHands,
   };
 }
 
@@ -270,8 +285,6 @@ export function applyMove(
   if (!movedPiece) return state;
 
   const capturedPiece = move.capturedId ? board.findPiece(move.capturedId)?.piece : undefined;
-
-  // Короля съесть нельзя.
   if (capturedPiece?.kind === 'king') return state;
 
   if ((move.flags & MoveFlag.EnPassant) !== 0) {
@@ -329,6 +342,8 @@ export function applyMove(
   mutable.positionHistory = [...mutable.positionHistory, newPosKey];
   mutable.moveHistory = [...mutable.moveHistory, move];
 
+  const hands = snapshot.hands;
+
   const newSnapshot: BoardSnapshot = {
     width: snapshot.width,
     height: snapshot.height,
@@ -338,6 +353,7 @@ export function applyMove(
     enPassantTarget: mutable.enPassantTarget,
     halfMoveClock: mutable.halfMoveClock,
     positionKey: newPosKey,
+    hands,
   };
 
   const status = evaluateStatusFor(
@@ -364,7 +380,7 @@ export function applyMove(
     historyIndex: newHistory.length,
     status,
     initialSnapshot: state.initialSnapshot,
-    hands: state.hands,
+    hands,
   };
 }
 
@@ -380,7 +396,7 @@ export function undo(state: GameState): GameState {
     historyIndex: idx,
     status,
     initialSnapshot: state.initialSnapshot,
-    hands: state.hands,
+    hands: snap.hands,
   };
 }
 
@@ -393,7 +409,7 @@ export function redo(state: GameState): GameState {
     historyIndex: state.historyIndex + 1,
     status: record.statusAfter,
     initialSnapshot: state.initialSnapshot,
-    hands: state.hands,
+    hands: record.snapshotAfter.hands,
   };
 }
 
