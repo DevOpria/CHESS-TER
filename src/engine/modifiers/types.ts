@@ -1,5 +1,5 @@
 import type { Board } from '../board';
-import type { Color, GameStatus, Square, Move } from '../types';
+import type { Color, GameStatus, Move } from '../types';
 
 export interface ModifierContext {
   readonly board: Board;
@@ -8,19 +8,16 @@ export interface ModifierContext {
 }
 
 export interface ModifierResult {
-  /** Если после эффекта игры наступил конец — вернуть статус. */
   status?: GameStatus;
-  /** Дополнительные изменения клеток и т.п. */
 }
 
 export interface Modifier {
   readonly id: string;
   readonly title: string;
+  /** Полное описание — показывается в уведомлении «Время хаоса!». */
   readonly description: string;
-  /**
-   * Вызывается после каждого обычного хода (applyMove).
-   * Может менять доску (съедать фигуры), возвращать статус.
-   */
+  /** Краткое описание — показывается в списке «Хаос». */
+  readonly shortDescription: string;
   onAfterMove?(
     ctx: ModifierContext,
     move: Move,

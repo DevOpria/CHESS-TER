@@ -4,12 +4,40 @@
   gap: 8px;
 }
 
+.headerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .title {
   font-size: 13px;
   font-weight: 600;
   color: #ddd;
   text-transform: uppercase;
   letter-spacing: 0.5px;
+}
+
+.helpButton {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ddd;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.helpButton:hover {
+  background: #4ea1ff;
+  color: #0b0b0b;
 }
 
 .empty {
@@ -19,13 +47,22 @@
 }
 
 .item {
-  background: #2f2a3e;
-  border: 1px solid #4a3a6a;
+  text-align: left;
+  background: linear-gradient(135deg, #3a1a1a 0%, #2a1010 100%);
+  border: 1px solid #a33a3a;
   border-radius: 8px;
   padding: 8px 10px;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  cursor: pointer;
+  transition: background 0.12s ease, transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.item:hover {
+  background: linear-gradient(135deg, #4a2020 0%, #331414 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(255, 60, 60, 0.25);
 }
 
 .itemTitle {
@@ -36,6 +73,6 @@
 
 .itemDesc {
   font-size: 11px;
-  color: #dcdcdc;
+  color: #e0d0d0;
   line-height: 1.35;
 }

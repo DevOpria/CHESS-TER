@@ -43,6 +43,66 @@ function hasKingLike(board: Board, color: Color): boolean {
   );
 }
 
+function activateNextModifier(
+  board: Board,
+  historyIndex: number,
+  prevActive: readonly string[],
+  prevCatacomb: CatacombState | null
+): { activeModifiers: string[]; catacomb: CatacombState | null } {
+  const activeModifiers = [...prevActive];
+  let catacomb = prevCatacomb;
+
+  // Первый модификатор — когда historyIndex >= 10 и ещё нет активных.
+  // Далее — каждые 10 ходов от момента последней активации (упрощённо: если (historyIndex - 10) % 10 === 0).
+  const shouldActivate =
+    activeModifiers.length === 0
+      ? historyIndex >= 10
+      : historyIndex % 10 === 0;
+
+  if (shouldActivate) {
+    const available = MODIFIER_LIST.filter(m => !activeModifiers.includes(m.id));
+    if (available.length > 0) {
+      const pick = available[Math.floor(Math.random() * available.length)]!;
+      activeModifiers.push(pick.id);
+      if (pick.id === CATACOMBS_ID) {
+        catacomb = createCatacombs(board, historyIndex);
+      }
+    }
+  }
+
+  return { activeModifiers, catacomb };
+}
+
+function applyActiveModifiers(
+  board: Board,
+  historyIndex: number,
+  sideToMove: Color,
+  move: Move,
+  activeModifiers: string[],
+  catacomb: CatacombState | null
+): { catacomb: CatacombState | null; status: GameStatus | null } {
+  let cat = catacomb;
+  let status: GameStatus | null = null;
+
+  for (const modId of activeModifiers) {
+    const mod = getModifier(modId);
+    if (!mod) continue;
+    const stateForMod = { catacomb: cat };
+    const res = mod.onAfterMove?.(
+      { board, historyIndex, sideToMove },
+      move,
+      stateForMod
+    );
+    cat = stateForMod.catacomb;
+    if (res?.status) {
+      status = res.status;
+      break;
+    }
+  }
+
+  return { catacomb: cat, status };
+}
+
 export function createInitialState(config: EngineConfig = {}): GameState {
   const width = config.width ?? 8;
   const height = config.height ?? 8;
@@ -302,6 +362,24 @@ export function playCardWithResult(
     black: state.board.points.black - (color === 'black' ? def.cost : 0),
   };
 
+  const newHistoryIndex = state.historyIndex + 1;
+  const { activeModifiers, catacomb } = activateNextModifier(
+    board, newHistoryIndex, state.board.activeModifiers, state.board.catacomb
+  );
+
+  const cardMove: Move = {
+    from: { file: 0, rank: 0 },
+    to: { file: 0, rank: 0 },
+    pieceId: 'card',
+    flags: MoveFlag.Card,
+    cardId: cardInstanceId,
+    meta: { owner: color, title: def.title },
+  };
+
+  const modResult = applyActiveModifiers(
+    board, newHistoryIndex, newSide, cardMove, activeModifiers, catacomb
+  );
+
   const newSnapshot: BoardSnapshot = {
     width: state.board.width,
     height: state.board.height,
@@ -315,11 +393,11 @@ export function playCardWithResult(
     decks: state.board.decks,
     discards: state.board.discards,
     points: newPoints,
-    activeModifiers: state.board.activeModifiers,
-    catacomb: state.board.catacomb,
+    activeModifiers,
+    catacomb: modResult.catacomb,
   };
 
-  const status = evaluateStatusFor(
+  const status = modResult.status ?? evaluateStatusFor(
     board, newSide, state.board.castlingRights, null,
     state.board.halfMoveClock + 1, fullPosHistory, moveHistory, rules
   );
@@ -351,14 +429,6 @@ export function playCardWithResult(
     };
   }
 
-  const cardMove: Move = {
-    from: { file: 0, rank: 0 },
-    to: { file: 0, rank: 0 },
-    pieceId: 'card',
-    flags: MoveFlag.Card,
-    cardId: cardInstanceId,
-    meta: { owner: color, title: def.title },
-  };
   const record: MoveRecord = {
     move: cardMove,
     san: `[${def.title}]`,
@@ -497,39 +567,13 @@ export function applyMove(
   }
 
   const newHistoryIndex = state.historyIndex + 1;
-  const prevActive = snapshot.activeModifiers;
-  let activeModifiers = [...prevActive];
-  let catacomb: CatacombState | null = snapshot.catacomb;
-  let modifierStatus: GameStatus | null = null;
+  const { activeModifiers, catacomb } = activateNextModifier(
+    board, newHistoryIndex, snapshot.activeModifiers, snapshot.catacomb
+  );
 
-  // Режим хаоса: после 10-го хода, затем каждые 10 — добавляем случайный модификатор.
-  if (newHistoryIndex >= 10 && (newHistoryIndex - 10) % 10 === 0) {
-    const available = MODIFIER_LIST.filter(m => !activeModifiers.includes(m.id));
-    if (available.length > 0) {
-      const pick = available[Math.floor(Math.random() * available.length)]!;
-      activeModifiers.push(pick.id);
-      if (pick.id === CATACOMBS_ID) {
-        catacomb = createCatacombs(board, newHistoryIndex);
-      }
-    }
-  }
-
-  // Применяем активные модификаторы.
-  for (const modId of activeModifiers) {
-    const mod = getModifier(modId);
-    if (!mod) continue;
-    const stateForMod = { catacomb };
-    const res = mod.onAfterMove?.(
-      { board, historyIndex: newHistoryIndex, sideToMove: newSide },
-      move,
-      stateForMod
-    );
-    catacomb = stateForMod.catacomb;
-    if (res?.status) {
-      modifierStatus = res.status;
-      break;
-    }
-  }
+  const modResult = applyActiveModifiers(
+    board, newHistoryIndex, newSide, move, activeModifiers, catacomb
+  );
 
   const newSnapshot: BoardSnapshot = {
     width: snapshot.width,
@@ -545,10 +589,10 @@ export function applyMove(
     discards: newDiscards,
     points: newPoints,
     activeModifiers,
-    catacomb,
+    catacomb: modResult.catacomb,
   };
 
-  let status = modifierStatus ?? evaluateStatusFor(
+  const status = modResult.status ?? evaluateStatusFor(
     board, newSide, mutable.castlingRights, mutable.enPassantTarget,
     mutable.halfMoveClock, mutable.positionHistory, mutable.moveHistory, rules
   );

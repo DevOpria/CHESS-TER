@@ -1,5 +1,5 @@
 import type { Board } from '../board';
-import type { CatacombState, Color, GameStatus, Square } from '../types';
+import type { CatacombState, GameStatus, Square } from '../types';
 import type { Modifier, ModifierContext, ModifierResult } from './types';
 
 export const CATACOMBS_ID = 'catacombs';
@@ -22,20 +22,14 @@ export function createCatacombs(board: Board, startTurn: number): CatacombState 
   return { cells: randomCells(board, 10), startTurn };
 }
 
-/**
- * Жатва: удаляет все фигуры на клетках катакомб (включая королей).
- * Возвращает статус, если после жатвы игра закончилась.
- */
 export function harvestCatacombs(
   board: Board,
   catacomb: CatacombState
 ): GameStatus | null {
   for (const cell of catacomb.cells) {
-    const p = board.get(cell);
-    if (p) board.remove(cell);
+    if (board.get(cell)) board.remove(cell);
   }
 
-  // Проверяем, остались ли короли (обычные или теневые).
   const whiteHasKing = board.entries().some(
     e => e.piece.color === 'white' && (e.piece.kind === 'king' || e.piece.data?.isShadowKing === true)
   );
@@ -53,7 +47,9 @@ export class CatacombsModifier implements Modifier {
   readonly id = CATACOMBS_ID;
   readonly title = 'Катакомбы';
   readonly description =
-    '10 случайных клеток (красные) каждые 3 хода съедают фигуры на них (включая королей). Каждые 5 ходов клетки меняют позиции.';
+    'На доске появляются 10 красных клеток. Каждые 3 хода всё, что на них стоит (включая королей), исчезает. Каждые 5 ходов клетки переставляются.';
+  readonly shortDescription =
+    '10 красных клеток: каждые 3 хода съедают фигуры, каждые 5 — меняют место.';
 
   onAfterMove(
     ctx: ModifierContext,
@@ -65,15 +61,16 @@ export class CatacombsModifier implements Modifier {
     const since = ctx.historyIndex - cat.startTurn;
     if (since <= 0) return;
 
+    // Позиция внутри 5-ходового цикла: 1..5.
+    const cyclePos = ((since - 1) % 5) + 1;
+
     let status: GameStatus | null = null;
 
-    // Каждые 3 хода — жатва.
-    if (since % 3 === 0) {
+    if (cyclePos === 3) {
       status = harvestCatacombs(ctx.board, cat);
     }
 
-    // Каждые 5 ходов — перестановка клеток (после жатвы, если совпало).
-    if (since % 5 === 0) {
+    if (cyclePos === 5) {
       state.catacomb = {
         cells: randomCells(ctx.board, 10),
         startTurn: cat.startTurn,

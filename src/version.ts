@@ -2,7 +2,7 @@ export const GAME_VERSION = {
   phase: 'alpha' as 'alpha' | 'beta' | 'release',
   major: 0,
   minor: 6,
-  patch: 1,
+  patch: 17,
   visible: true,
 } as const;
 

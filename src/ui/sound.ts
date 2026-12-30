@@ -56,7 +56,10 @@ export type SoundType =
   | 'undo'
   | 'redo'
   | 'newgame'
-  | 'select';
+  | 'select'
+  | 'catacombHarvest'
+  | 'catacombShift'
+  | 'modifier';
 
 export function playSound(type: SoundType): void {
   switch (type) {
@@ -86,7 +89,6 @@ export function playSound(type: SoundType): void {
       tone(450, 0.16, 'sine', 0.07, 0.1);
       break;
     case 'debut':
-      // Мощный аккорд с низким басом.
       tone(110, 0.35, 'sine', 0.14, 0);
       tone(220, 0.30, 'triangle', 0.10, 0.02);
       tone(330, 0.28, 'sine', 0.08, 0.04);
@@ -107,6 +109,24 @@ export function playSound(type: SoundType): void {
       break;
     case 'select':
       tone(440, 0.04, 'sine', 0.04);
+      break;
+    case 'catacombHarvest':
+      // Зловещий низкий удар + затухание.
+      tone(80, 0.35, 'sawtooth', 0.12, 0);
+      tone(160, 0.25, 'triangle', 0.08, 0.03);
+      tone(240, 0.2, 'sine', 0.05, 0.06);
+      break;
+    case 'catacombShift':
+      // Короткий «вжух» перестановки.
+      tone(300, 0.12, 'sine', 0.06, 0);
+      tone(500, 0.12, 'sine', 0.05, 0.08);
+      break;
+    case 'modifier':
+      // Торжественно-тревожный аккорд появления модификатора.
+      tone(146.83, 0.4, 'sine', 0.13, 0);
+      tone(220, 0.35, 'triangle', 0.1, 0.04);
+      tone(293.66, 0.3, 'sine', 0.08, 0.08);
+      tone(440, 0.25, 'sine', 0.06, 0.12);
       break;
   }
 }

@@ -304,15 +304,16 @@ export function Board() {
           </div>
         )}
 
-        {banner && (
-          <div
-            key={banner.key}
-            className={`${styles.debutBanner} ${banner.leaving ? styles.debutBannerLeaving : ''}`}
-          >
-            {banner.text}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
+{banner && (
+  <div
+    key={banner.key}
+    className={`${styles.debutBanner} ${banner.leaving ? styles.debutBannerLeaving : ''}`}
+    onAnimationEnd={e => {
+      if (banner.leaving) {
+        useGameStore.getState().finalizeBanner(banner.key);
+      }
+    }}
+  >
+    {banner.text}
+  </div>
+)}

@@ -12,31 +12,22 @@ export function SidebarTabs() {
   const [expanded, setExpanded] = useState(false);
 
   const activeModifiers = useGameStore(s => s.game.board.activeModifiers);
+  const modToast = useGameStore(s => s.modToast);
+  const modsTabVisible = useGameStore(s => s.modsTabVisible);
+
   const hasMods = activeModifiers.length > 0;
+  const showModsTab = hasMods && (modsTabVisible || !modToast);
 
-  // Если модификаторы появились — подсветим вкладку один раз.
-  const [modsPulse, setModsPulse] = useState(false);
-  const prevHasMods = useRef(false);
-
+  // Если вкладка «Хаос» пропала, а мы были на ней — вернуться на дебюты.
   useEffect(() => {
-    if (hasMods && !prevHasMods.current) {
-      setModsPulse(true);
-      const t = setTimeout(() => setModsPulse(false), 1200);
-      prevHasMods.current = true;
-      return () => clearTimeout(t);
-    }
-    prevHasMods.current = hasMods;
-  }, [hasMods]);
+    if (!showModsTab && tab === 'mods') setTab('debuts');
+  }, [showModsTab, tab]);
 
-  // Если модификаторы были активны, а вкладка была 'mods', но модов не осталось — вернёмся на дебюты.
-  useEffect(() => {
-    if (!hasMods && tab === 'mods') setTab('debuts');
-  }, [hasMods, tab]);
-
+  // Плавное появление вкладки (key меняется при showModsTab).
   const tabs: { id: Tab; label: string }[] = [
     { id: 'debuts', label: 'Дебюты' },
     { id: 'history', label: 'История' },
-    ...(hasMods ? [{ id: 'mods' as Tab, label: 'Хаос' }] : []),
+    ...(showModsTab ? [{ id: 'mods' as Tab, label: 'Хаос' }] : []),
   ];
 
   const indicatorIndex = tabs.findIndex(t => t.id === tab);
@@ -49,7 +40,7 @@ export function SidebarTabs() {
           <button
             key={t.id}
             type="button"
-            className={`${styles.tab} ${tab === t.id ? styles.tabActive : ''} ${t.id === 'mods' && modsPulse ? styles.tabPulse : ''}`}
+            className={`${styles.tab} ${tab === t.id ? styles.tabActive : ''} ${t.id === 'mods' ? styles.tabNew : ''}`}
             onClick={() => setTab(t.id)}
           >
             {t.label}

@@ -11,6 +11,7 @@ import type { Rule } from '@engine/rules/Rule';
 import { CARD_DEFS } from '@engine/cards/registry';
 import { CheckRule } from '@engine/rules/CheckRule';
 import { playSound } from './sound';
+import { getModifier as getModifierDef } from '@engine/modifiers/registry';
 
 interface PrevPiece {
   id: PieceId;
@@ -58,6 +59,14 @@ interface RewindAnim {
   phase: 'start' | 'end';
 }
 
+interface ModToast {
+  id: string;
+  title: string;
+  description: string;
+  fromActivation: boolean;
+  leaving: boolean;
+}
+
 interface EngineSlice {
   game: GameState;
   rules: Rule[];
@@ -74,6 +83,8 @@ interface EngineSlice {
   deathAnims: DeathAnim[];
   banner: Banner | null;
   rewind: RewindAnim | null;
+  modToast: ModToast | null;
+  modsTabVisible: boolean;
 
   selectSquare: (sq: Square | null) => void;
   tryMoveTo: (sq: Square) => void;
@@ -87,9 +98,14 @@ interface EngineSlice {
   cancelPendingCard: () => void;
   showBanner: (text: string) => void;
   hideBanner: (key: number) => void;
+  finalizeBanner: (key: number) => void;
   clearBanner: (key: number) => void;
   setRewindPhase: (phase: 'start' | 'end') => void;
   clearRewind: () => void;
+  showModToast: (id: string, fromActivation?: boolean) => void;
+  hideModToast: () => void;
+  finalizeModToast: () => void;
+  setModsTabVisible: (v: boolean) => void;
   undo: () => void;
   redo: () => void;
   newGame: () => void;
@@ -100,7 +116,6 @@ const KAZAKH_STEP_MS = 250;
 const MOVE_ANIM_MS = 180;
 const DEATH_ANIM_MS = 400;
 const BANNER_VISIBLE_MS = 2200;
-const BANNER_LEAVE_MS = 300;
 const REWIND_MS = 600;
 
 const emptyKazakhAnim = (): KazahAnim => ({
@@ -109,6 +124,15 @@ const emptyKazakhAnim = (): KazahAnim => ({
 });
 
 let bannerCounter = 0;
+
+const sameCells = (a: Square[] | undefined, b: Square[] | undefined): boolean => {
+  if (!a || !b) return a === b;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i]!.file !== b[i]!.file || a[i]!.rank !== b[i]!.rank) return false;
+  }
+  return true;
+};
 
 export const useGameStore = create<EngineSlice>((set, get) => ({
   game: createInitialState({ events }),
@@ -126,6 +150,37 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
   deathAnims: [],
   banner: null,
   rewind: null,
+  modToast: null,
+  modsTabVisible: false,
+
+  showModToast: (id: string, fromActivation = false) => {
+    const def = getModifierDef(id);
+    if (!def) return;
+    playSound('modifier');
+    set({
+      modToast: {
+        id,
+        title: def.title,
+        description: def.description,
+        fromActivation,
+        leaving: false,
+      },
+    });
+  },
+
+  hideModToast: () => {
+    const cur = get().modToast;
+    if (!cur || cur.leaving) return;
+    set({ modToast: { ...cur, leaving: true } });
+  },
+
+  finalizeModToast: () => {
+    set({ modToast: null, modsTabVisible: true });
+  },
+
+  setModsTabVisible: (v: boolean) => {
+    set({ modsTabVisible: v });
+  },
 
   showBanner: (text: string) => {
     bannerCounter++;
@@ -135,10 +190,6 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       const cur = get().banner;
       if (cur && cur.key === key) {
         set({ banner: { ...cur, leaving: true } });
-        setTimeout(() => {
-          const cur2 = get().banner;
-          if (cur2 && cur2.key === key) set({ banner: null });
-        }, BANNER_LEAVE_MS);
       }
     }, BANNER_VISIBLE_MS);
   },
@@ -146,6 +197,11 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
   hideBanner: (key: number) => {
     const cur = get().banner;
     if (cur && cur.key === key) set({ banner: { ...cur, leaving: true } });
+  },
+
+  finalizeBanner: (key: number) => {
+    const cur = get().banner;
+    if (cur && cur.key === key) set({ banner: null });
   },
 
   clearBanner: (key: number) => {
@@ -253,6 +309,30 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
 
     const next = applyMove(game, chosen, rules, events);
 
+    const prevById = new Map(game.board.pieces.map(p => [p.id, p]));
+    const nextIds = new Set(next.board.pieces.map(p => p.id));
+    const catacombVictims: typeof game.board.pieces = [];
+    for (const [id, p] of prevById) {
+      if (nextIds.has(id)) continue;
+      if (capturedFound && id === capturedFound.id) continue;
+      catacombVictims.push(p);
+    }
+
+    if (catacombVictims.length > 0) playSound('catacombHarvest');
+
+    const prevCat = game.board.catacomb?.cells;
+    const nextCat = next.board.catacomb?.cells;
+    if (!sameCells(prevCat, nextCat) && catacombVictims.length === 0) {
+      playSound('catacombShift');
+    }
+
+    const prevMods = game.board.activeModifiers;
+    const nextMods = next.board.activeModifiers;
+    if (nextMods.length > prevMods.length) {
+      const newId = nextMods.find(id => !prevMods.includes(id));
+      if (newId) get().showModToast(newId, true);
+    }
+
     if (capturedFound) playSound('capture');
     else if ((chosen.flags & (1 << 2)) !== 0 || (chosen.flags & (1 << 3)) !== 0) playSound('castle');
     else playSound('move');
@@ -269,6 +349,14 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
         id: `${capturedFound.id}-${Date.now()}`,
         square: capturedFound.square,
         piece: capturedFound.piece,
+        durationMs: DEATH_ANIM_MS,
+      });
+    }
+    for (const v of catacombVictims) {
+      deathAnims.push({
+        id: `${v.id}-cat-${Date.now()}-${Math.random()}`,
+        square: v.square,
+        piece: v.piece,
         durationMs: DEATH_ANIM_MS,
       });
     }
@@ -310,10 +398,18 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       square: p.square,
     }));
 
+    const prevMods = game.board.activeModifiers;
     const res = playCardWithResult(game, id, rules, events, target);
+    const nextMods = res.state.board.activeModifiers;
+    const newModId = nextMods.find(m => !prevMods.includes(m));
+
+    if (newModId) {
+      get().showModToast(newModId, true);
+    } else if (id !== 'debut-peter-great') {
+      showBanner(def?.title ?? id);
+    }
 
     if (id !== 'debut-peter-great') {
-      showBanner(def?.title ?? id);
       playSound('debut');
     } else {
       playSound('card');
@@ -478,6 +574,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
         moveAnim: null,
         deathAnims: [],
         rewind: null,
+        modToast: null,
       });
       return;
     }
@@ -493,6 +590,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
         moveAnim: null,
         deathAnims: [],
         rewind: null,
+        modToast: null,
       });
       return;
     }
@@ -506,6 +604,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       moveAnim: null,
       deathAnims: [],
       rewind: null,
+      modToast: null,
     });
   },
 
@@ -524,6 +623,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       moveAnim: null,
       deathAnims: [],
       rewind: null,
+      modToast: null,
     });
   },
 
@@ -543,6 +643,8 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       deathAnims: [],
       banner: null,
       rewind: null,
+      modToast: null,
+      modsTabVisible: false,
     });
   },
 }));

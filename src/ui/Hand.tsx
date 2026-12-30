@@ -4,7 +4,7 @@ import { CARD_DEFS } from '@engine/cards/registry';
 import { getCardAvailability } from '@engine/cards/availability';
 import { boardFromSnapshot } from '@engine/gameState';
 import { CheckRule } from '@engine/rules/CheckRule';
-import { DebutHelp } from './DebutHelp';
+import { HelpModal } from './HelpModal';
 import styles from './Hand.module.css';
 
 interface Props {
@@ -127,7 +127,7 @@ export function Hand({ expanded = false }: Props) {
         </div>
       )}
 
-      {showHelp && <DebutHelp onClose={() => setShowHelp(false)} />}
+      {showHelp && <HelpModal mode="debuts" onClose={() => setShowHelp(false)} />}
     </div>
   );
 }

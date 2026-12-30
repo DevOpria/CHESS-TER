@@ -5,6 +5,7 @@ import { Controls } from './ui/Controls';
 import { SidebarTabs } from './ui/SidebarTabs';
 import { VersionBadge } from './ui/VersionBadge';
 import { SoundToggle } from './ui/SoundToggle';
+import { ModifierToast } from './ui/ModifierToast';
 import styles from './App.module.css';
 
 export default function App() {
@@ -25,6 +26,7 @@ export default function App() {
       </main>
       <VersionBadge />
       <SoundToggle />
+      <ModifierToast />
     </div>
   );
 }
