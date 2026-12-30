@@ -58,7 +58,7 @@
 .cardBlocked {
   opacity: 0.45;
   cursor: not-allowed;
-  filter: grayscale(0.5);
+  filter: grayscale(0.7);
 }
 
 .cardBlocked:hover {
@@ -97,4 +97,10 @@
   text-transform: uppercase;
   letter-spacing: 0.5px;
   font-weight: 600;
+}
+
+.cardReason {
+  font-size: 10px;
+  color: #ff9a9a;
+  font-style: italic;
 }

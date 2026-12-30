@@ -11,13 +11,17 @@ export function generatePseudoMoves(
 ): Move[] {
   const piece = board.get(square);
   if (!piece) return [];
+  if (piece.data?.immobile === true) return [];
+
   const out: Move[] = [];
   const targets = getMoveSquares(piece, board, square);
   for (const key of targets) {
     const [f, r] = key.split(',').map(Number) as [number, number];
     const to: Square = { file: f, rank: r };
     const target = board.get(to);
-    if (target && target.color === piece.color) continue;
+    if (target && target.color === piece.color && target.data?.immobile !== true) {
+      continue;
+    }
     const flags =
       getMoveFlags(piece, board, square, to) |
       (target ? MoveFlag.Capture : MoveFlag.Normal);

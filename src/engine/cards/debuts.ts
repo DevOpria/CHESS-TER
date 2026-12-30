@@ -72,3 +72,45 @@ export function peterTheGreat(board: Board, color: Color, target: Square): Squar
   board.set(target, updated);
   return target;
 }
+
+export function berlinWall(board: Board, color: Color): Square[] {
+  const half = Math.floor(board.height / 2);
+  const ranks: number[] = [];
+  if (color === 'white') {
+    for (let r = half - 1; r >= 0; r--) ranks.push(r);
+  } else {
+    for (let r = half; r < board.height; r++) ranks.push(r);
+  }
+
+  let targetRank = -1;
+  for (const rank of ranks) {
+    let hasEmpty = false;
+    for (let file = 0; file < board.width; file++) {
+      if (!board.get({ file, rank })) {
+        hasEmpty = true;
+        break;
+      }
+    }
+    if (hasEmpty) {
+      targetRank = rank;
+      break;
+    }
+  }
+
+  if (targetRank === -1) return [];
+
+  const placed: Square[] = [];
+  for (let file = 0; file < board.width; file++) {
+    const sq: Square = { file, rank: targetRank };
+    if (board.get(sq)) continue;
+    const rook: Piece = {
+      id: nextDebutId('rook'),
+      kind: 'rook',
+      color,
+      data: { hasMoved: true, immobile: true, fromDebut: 'berlin-wall' },
+    };
+    board.set(sq, rook);
+    placed.push(sq);
+  }
+  return placed;
+}

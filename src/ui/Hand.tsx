@@ -1,6 +1,7 @@
 import React from 'react';
 import { useGameStore } from './store';
 import { CARD_DEFS } from '@engine/cards/registry';
+import { getCardAvailability } from '@engine/cards/availability';
 import { boardFromSnapshot } from '@engine/gameState';
 import { CheckRule } from '@engine/rules/CheckRule';
 import styles from './Hand.module.css';
@@ -43,8 +44,8 @@ export function Hand() {
         {hand.map(card => {
           const def = CARD_DEFS[card.id];
           if (!def) return null;
-          const blocked =
-            animating || (anyKingInCheck && !def.canPlayInCheck);
+          const availability = getCardAvailability(card.id, board, side, anyKingInCheck);
+          const blocked = animating || !availability.ok;
           const isPending = pendingCardId === card.id;
           return (
             <button
@@ -53,7 +54,7 @@ export function Hand() {
               onClick={() => playCardById(card.id)}
               disabled={blocked}
               title={blocked
-                ? (animating ? 'Подождите окончания анимации' : 'Нельзя играть во время шаха')
+                ? (animating ? 'Подождите окончания анимации' : (availability.reason ?? 'Карта недоступна'))
                 : def.description}
             >
               <span className={styles.cardTitle}>{def.title}</span>
@@ -61,6 +62,9 @@ export function Hand() {
               <span className={styles.cardTurn}>
                 {def.consumesTurn ? 'тратит ход' : 'не тратит ход'}
               </span>
+              {blocked && !animating && availability.reason && (
+                <span className={styles.cardReason}>{availability.reason}</span>
+              )}
             </button>
           );
         })}

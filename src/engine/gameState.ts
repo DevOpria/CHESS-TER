@@ -10,7 +10,7 @@ import { defaultRuleSet } from './rules/defaultRuleSet';
 import { PIECE_REGISTRY } from './registry';
 import { toSAN } from './notation';
 import type { EventBus } from './events';
-import { CARD_DEFS, chingisKhansKnights, hungryKazakh, peterTheGreat } from './cards/registry';
+import { CARD_DEFS, chingisKhansKnights, hungryKazakh, peterTheGreat, berlinWall } from './cards/registry';
 import { getStartingDeck } from './cards/cardConfig';
 
 import './registry';
@@ -215,6 +215,8 @@ export function playCardWithResult(
     const res = peterTheGreat(board, color, target);
     if (!res) return { state, spawned: [] };
     spawned = [res];
+  } else if (cardInstanceId === 'debut-berlin-wall') {
+    spawned = berlinWall(board, color);
   }
 
   if (CheckRule.isInCheck(board, color)) {
@@ -252,7 +254,6 @@ export function playCardWithResult(
     state.board.halfMoveClock + 1, fullPosHistory, moveHistory, rules
   );
 
-  // Для Петра не добавляем запись в историю — враг не увидит.
   if (cardInstanceId === 'debut-peter-great') {
     if (events) {
       events.emit({
