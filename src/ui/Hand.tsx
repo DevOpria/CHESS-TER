@@ -78,10 +78,15 @@ export function Hand({ expanded = false }: Props) {
               const used = card.used === true;
               const blocked = animating || used || !availability.ok;
               const isPending = pendingCardId === card.id;
+              const progress = used ? 0 : Math.min(1, points / def.cost);
+              const style = {
+                ['--progress' as string]: `${progress * 100}%`,
+              } as React.CSSProperties;
               return (
                 <button
                   key={`${card.id}-${used ? 'used' : 'active'}`}
                   className={`${styles.card} ${used ? styles.cardUsed : ''} ${blocked ? styles.cardBlocked : ''} ${isPending ? styles.cardPending : ''}`}
+                  style={style}
                   onClick={() => playCardById(card.id)}
                   disabled={blocked}
                   title={blocked

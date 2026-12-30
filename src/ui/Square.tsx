@@ -14,6 +14,7 @@ interface Props {
   isPendingTarget?: boolean;
   isLastMove: boolean;
   isCheck: boolean;
+  isCatacomb?: boolean;
   label?: string;
   showFile?: boolean;
   showRank?: boolean;
@@ -22,7 +23,7 @@ interface Props {
 
 export function SquareView({
   square, piece, pieceId, isDark, isSelected, isLegalTarget, isPendingTarget,
-  isLastMove, isCheck, label, showFile, showRank, onClick,
+  isLastMove, isCheck, isCatacomb, label, showFile, showRank, onClick,
 }: Props) {
   const spawnAnim = useGameStore(s => s.spawnAnim);
 
@@ -33,6 +34,7 @@ export function SquareView({
     isLastMove ? styles.lastMove : '',
     isCheck ? styles.check : '',
     isPendingTarget ? styles.pendingTarget : '',
+    isCatacomb ? styles.catacombCell : '',
   ].filter(Boolean).join(' ');
 
   const delay =

@@ -1,6 +1,6 @@
 import { Board } from './board';
 import type {
-  BoardSnapshot, Color, GameState, GameStatus, Move, MoveRecord, Piece, Square, CardInstance,
+  BoardSnapshot, Color, GameState, GameStatus, Move, MoveRecord, Piece, Square, CardInstance, CatacombState,
 } from './types';
 import { MoveFlag, squareToAlgebraic } from './types';
 import type { Rule, MutableSnapshot } from './rules/Rule';
@@ -12,6 +12,8 @@ import { toSAN } from './notation';
 import type { EventBus } from './events';
 import { CARD_DEFS, chingisKhansKnights, hungryKazakh, peterTheGreat, berlinWall, caesarDefection } from './cards/registry';
 import { dealInitialHand, DRAW_PER_TURN } from './cards/cardConfig';
+import { MODIFIER_LIST, CATACOMBS_ID, getModifier } from './modifiers/registry';
+import { createCatacombs } from './modifiers/catacombs';
 
 import './registry';
 
@@ -100,6 +102,8 @@ export function createInitialState(config: EngineConfig = {}): GameState {
     decks,
     discards,
     points,
+    activeModifiers: [],
+    catacomb: null,
   };
 
   return {
@@ -284,7 +288,6 @@ export function playCardWithResult(
   const newPosKey = computePositionKey(board, newSide, state.board.castlingRights, null);
   const fullPosHistory = [...posHistory, newPosKey];
 
-  // Все карты одноразовые: помечаем used и оставляем в руке.
   const newHands: Record<Color, CardInstance[]> = {
     white: state.hands.white.map((c, i) =>
       color === 'white' && i === idx ? { ...c, used: true } : c
@@ -312,6 +315,8 @@ export function playCardWithResult(
     decks: state.board.decks,
     discards: state.board.discards,
     points: newPoints,
+    activeModifiers: state.board.activeModifiers,
+    catacomb: state.board.catacomb,
   };
 
   const status = evaluateStatusFor(
@@ -491,6 +496,41 @@ export function applyMove(
     }
   }
 
+  const newHistoryIndex = state.historyIndex + 1;
+  const prevActive = snapshot.activeModifiers;
+  let activeModifiers = [...prevActive];
+  let catacomb: CatacombState | null = snapshot.catacomb;
+  let modifierStatus: GameStatus | null = null;
+
+  // Режим хаоса: после 10-го хода, затем каждые 10 — добавляем случайный модификатор.
+  if (newHistoryIndex >= 10 && (newHistoryIndex - 10) % 10 === 0) {
+    const available = MODIFIER_LIST.filter(m => !activeModifiers.includes(m.id));
+    if (available.length > 0) {
+      const pick = available[Math.floor(Math.random() * available.length)]!;
+      activeModifiers.push(pick.id);
+      if (pick.id === CATACOMBS_ID) {
+        catacomb = createCatacombs(board, newHistoryIndex);
+      }
+    }
+  }
+
+  // Применяем активные модификаторы.
+  for (const modId of activeModifiers) {
+    const mod = getModifier(modId);
+    if (!mod) continue;
+    const stateForMod = { catacomb };
+    const res = mod.onAfterMove?.(
+      { board, historyIndex: newHistoryIndex, sideToMove: newSide },
+      move,
+      stateForMod
+    );
+    catacomb = stateForMod.catacomb;
+    if (res?.status) {
+      modifierStatus = res.status;
+      break;
+    }
+  }
+
   const newSnapshot: BoardSnapshot = {
     width: snapshot.width,
     height: snapshot.height,
@@ -504,9 +544,11 @@ export function applyMove(
     decks: newDecks,
     discards: newDiscards,
     points: newPoints,
+    activeModifiers,
+    catacomb,
   };
 
-  const status = evaluateStatusFor(
+  let status = modifierStatus ?? evaluateStatusFor(
     board, newSide, mutable.castlingRights, mutable.enPassantTarget,
     mutable.halfMoveClock, mutable.positionHistory, mutable.moveHistory, rules
   );

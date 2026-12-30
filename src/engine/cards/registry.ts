@@ -15,7 +15,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     banReasons: [
       'меньше 2 коней на половине врага (или 1 конь + ферзь)',
       'нет свободных клеток на вашей половине',
-      'недостаточно очков',
     ],
   },
   'debut-hungry-kazakh': {
@@ -31,7 +30,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     banReasons: [
       'съедено меньше 3 коней врага',
       'у врага нет коней',
-      'недостаточно очков',
     ],
   },
   'debut-peter-great': {
@@ -47,7 +45,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     cost: 8,
     banReasons: [
       'нет своих пешек',
-      'недостаточно очков',
     ],
   },
   'debut-berlin-wall': {
@@ -64,7 +61,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
       'фигура врага ещё не зашла на вашу половину',
       'нет свободных клеток на вашей половине',
       'стена ещё стоит больше чем наполовину',
-      'недостаточно очков',
     ],
   },
   'debut-suvorov': {
@@ -80,7 +76,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     banReasons: [
       'прошло меньше 3 ходов',
       'за последние 3 хода вашу фигуру не съедали',
-      'недостаточно очков',
     ],
   },
   'debut-caesar': {
@@ -97,7 +92,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     banReasons: [
       'на вашей половине стоит ферзь врага',
       'на вашей половине нет подходящей фигуры врага',
-      'недостаточно очков',
     ],
   },
 };

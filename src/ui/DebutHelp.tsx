@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import styles from './DebutHelp.module.css';
 
 interface Props {
@@ -12,7 +13,7 @@ const GLOBAL_BANS = [
 ];
 
 export function DebutHelp({ onClose }: Props) {
-  return (
+  const modal = (
     <div className={styles.overlay} onClick={onClose}>
       <div className={styles.modal} onClick={e => e.stopPropagation()}>
         <div className={styles.modalHeader}>
@@ -30,26 +31,25 @@ export function DebutHelp({ onClose }: Props) {
           <div className={styles.section}>
             <div className={styles.sectionTitle}>Что это</div>
             <div className={styles.text}>
-              Дебюты — одноразовые карты, которые дают нестандартный ход или эффект.
-              За обычный ход вы получаете +1 очко. Стоимость карты списывается
-              из ваших очков при её разыгрывании. Разыгрывание карты само по себе
-              очко не даёт.
+              Дебюты — одноразовые карты, дающие особый ход или эффект.
+              Обычный ход приносит +1 очко; разыгрывание карты списывает её стоимость
+              и очко не даёт.
             </div>
           </div>
 
           <div className={styles.section}>
             <div className={styles.sectionTitle}>Как играть</div>
             <div className={styles.text}>
-              Карту можно разыграть, если выполнены её условия и хватает очков.
-              Некоторые дебюты требуют выбрать цель (свою пешку, вражескую фигуру
-              и т.п.). Если карта недоступна, в карточке показывается причина.
+              Карту можно разыграть, если выполнены её требования и хватает очков.
+              Некоторые дебюты требуют выбрать цель — свою пешку, вражескую фигуру
+              и т.п. Если карта недоступна, причина указана прямо в ней.
             </div>
           </div>
 
           <div className={styles.section}>
             <div className={styles.sectionTitle}>Общие запреты</div>
             <div className={styles.text}>
-              Эти ограничения действуют на любую карту:
+              Действуют на любую карту:
             </div>
             <ul className={styles.banList}>
               {GLOBAL_BANS.map((b, i) => (
@@ -57,12 +57,14 @@ export function DebutHelp({ onClose }: Props) {
               ))}
             </ul>
             <div className={styles.text}>
-              Также у каждой карты есть свои условия — они указаны в её описании
-              в блоке «Запрет».
+              Индивидуальные ограничения указаны в блоке «Запрет» описания карты.
             </div>
           </div>
         </div>
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return modal;
+  return createPortal(modal, document.body);
 }

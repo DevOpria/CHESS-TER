@@ -171,7 +171,7 @@ export function getCardAvailability(
     return { ok: false, reason: 'Нельзя играть во время шаха' };
   }
   if (points < def.cost) {
-    return { ok: false, reason: `Недостаточно очков: нужно ${def.cost}` };
+    return { ok: false };
   }
 
   switch (cardId) {

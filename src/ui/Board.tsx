@@ -30,6 +30,7 @@ export function Board() {
   const clearRewind = useGameStore(s => s.clearRewind);
 
   const { width, height } = game.board;
+  const catacombCells = game.board.catacomb?.cells ?? [];
 
   useEffect(() => {
     if (!kazakhAnim.active) return;
@@ -85,6 +86,9 @@ export function Board() {
   const eatenCells = isAnim ? kazakhAnim.cells : [];
   const eatenIndex = (file: number, rank: number) =>
     eatenCells.findIndex(c => c.file === file && c.rank === rank);
+
+  const isCatacombCell = (file: number, rank: number) =>
+    catacombCells.some(c => c.file === file && c.rank === rank);
 
   const handleClick = (file: number, rank: number) => {
     if (isAnim || isRewind) return;
@@ -179,6 +183,7 @@ export function Board() {
               const label = squareToAlgebraic({ file, rank }, height);
               const showFile = rank === 0;
               const showRank = file === 0;
+              const isCatacomb = isCatacombCell(file, rank);
 
               const hidePiece = hideEaten || hideMoveTo || hideMoveFrom || hideRewind;
 
@@ -194,6 +199,7 @@ export function Board() {
                   isPendingTarget={isPendingTarget}
                   isLastMove={isLastMove}
                   isCheck={isCheck}
+                  isCatacomb={isCatacomb}
                   label={label}
                   showFile={showFile}
                   showRank={showRank}

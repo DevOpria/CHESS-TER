@@ -1,78 +1,52 @@
+.boardWrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.boardInner {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+}
+
 .board {
   display: grid;
   width: 100%;
-  max-width: min(92vw, 640px);
-  margin: 0 auto;
-  border: 2px solid #444;
-  border-radius: 4px;
-  overflow: hidden;
-  user-select: none;
+  aspect-ratio: 1 / 1;
 }
 
 .square {
   position: relative;
+  aspect-ratio: 1;
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
+  user-select: none;
   border: none;
   padding: 0;
-  cursor: pointer;
-  width: 100%;
-  aspect-ratio: 1;
 }
 
-.light { background: #f0d9b5; }
-.dark  { background: #b58863; }
-
-.selected { box-shadow: inset 0 0 0 4px #4ea1ff; }
-.lastMove { box-shadow: inset 0 0 0 4px #f6f669; }
-.check    { box-shadow: inset 0 0 0 4px #ff4d4d; }
-
-.legalDot {
-  position: absolute;
-  width: 28%;
-  height: 28%;
-  border-radius: 50%;
-  background: rgba(0, 150, 0, 0.45);
-  pointer-events: none;
+.light {
+  background: #e8d0b0;
 }
 
-.piece {
-  width: 86%;
-  height: 86%;
-  display: block;
-  pointer-events: none;
-  filter: drop-shadow(0 1px 1px rgba(0,0,0,0.4));
+.dark {
+  background: #b58863;
 }
 
-.piece.spawn {
-  animation: pieceSpawn 220ms ease-out both;
+.selected {
+  outline: 3px solid #4ea1ff;
+  outline-offset: -3px;
 }
 
-@keyframes pieceSpawn {
-  from {
-    opacity: 0;
-    transform: scale(0.35) translateY(-6px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
+.lastMove {
+  box-shadow: inset 0 0 0 3px rgba(255, 235, 100, 0.85);
 }
 
-.boardWrap {
-  position: relative;
-}
-
-.kazakhGhost {
-  position: absolute;
-  pointer-events: none;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition-property: left, top;
-  transition-timing-function: ease-in-out;
+.check {
+  box-shadow: inset 0 0 0 3px rgba(255, 60, 60, 0.9), inset 0 0 18px rgba(255, 0, 0, 0.35);
 }
 
 .pendingTarget {
@@ -86,6 +60,19 @@
   50% {
     box-shadow: inset 0 0 0 4px rgba(255, 255, 255, 0.85);
   }
+}
+
+.catacombCell {
+  box-shadow: inset 0 0 0 2px rgba(255, 60, 60, 0.7), inset 0 0 16px rgba(255, 0, 0, 0.35);
+}
+
+.catacombCell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(255, 40, 40, 0.28), transparent 70%);
+  pointer-events: none;
+  z-index: 0;
 }
 
 .legalDot {
@@ -137,44 +124,45 @@
   z-index: 2;
 }
 
-/* На тёмных клетках — светлый текст, на светлых — тёмный */
 .dark .coordRank,
 .dark .coordFile {
   color: rgba(255, 255, 255, 0.75);
 }
 
-.boardWrap {
-  width: 100%;
+.piece {
+  position: relative;
+  z-index: 1;
+  width: 86%;
+  height: 86%;
   display: flex;
+  align-items: center;
   justify-content: center;
 }
 
-.boardInner {
-  position: relative;
-  width: 100%;
-  max-width: 640px; /* при желании подстрой под свой макет */
+.piece.spawn {
+  animation: pieceSpawn 220ms ease-out both;
 }
 
-.board {
-  display: grid;
-  width: 100%;
-  aspect-ratio: 1 / 1;
+@keyframes pieceSpawn {
+  from {
+    opacity: 0;
+    transform: scale(0.35) translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
 }
 
-.kazakhGhost {
+.moveGhost {
   position: absolute;
   pointer-events: none;
-  z-index: 10;
+  z-index: 11;
   display: flex;
   align-items: center;
   justify-content: center;
   transition-property: left, top;
   transition-timing-function: ease-in-out;
-}
-
-.square {
-  position: relative;
-  /* ... остальные твои стили ... */
 }
 
 .deathGhost {
@@ -204,21 +192,10 @@
   }
 }
 
-.moveGhost {
+.rewindGhost {
   position: absolute;
   pointer-events: none;
-  z-index: 11;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition-property: left, top, transform;
-  transition-timing-function: ease-in-out;
-}
-
-.moveGhost {
-  position: absolute;
-  pointer-events: none;
-  z-index: 11;
+  z-index: 14;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -226,14 +203,45 @@
   transition-timing-function: ease-in-out;
 }
 
-/* Увеличение выбранной фигуры в пределах клетки */
-.selected .piece {
-  transform: scale(1.1);
-  transition: transform 0.12s ease-out;
+.rewindGhostOut {
+  position: absolute;
+  pointer-events: none;
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: rewindFadeOut 0.6s ease-in forwards;
 }
 
-.piece {
-  transition: transform 0.12s ease-out;
+@keyframes rewindFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.rewindGhostIn {
+  position: absolute;
+  pointer-events: none;
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: rewindFadeIn 0.6s ease-out forwards;
+}
+
+@keyframes rewindFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.kazakhGhost {
+  position: absolute;
+  pointer-events: none;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition-property: left, top;
+  transition-timing-function: ease-in-out;
 }
 
 .debutBanner {
@@ -282,68 +290,4 @@
     opacity: 0;
     transform: translate(-50%, -55%) scale(0.95);
   }
-}
-
-.rewindGhost {
-  position: absolute;
-  pointer-events: none;
-  z-index: 14;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: rewindFly 0.6s ease-in-out forwards;
-  --dx: 0%;
-  --dy: 0%;
-}
-
-@keyframes rewindFly {
-  from {
-    transform: translate(0, 0);
-    opacity: 1;
-  }
-  to {
-    transform: translate(var(--dx), var(--dy));
-    opacity: 1;
-  }
-}
-
-.rewindGhost {
-  position: absolute;
-  pointer-events: none;
-  z-index: 14;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition-property: left, top;
-  transition-timing-function: ease-in-out;
-}
-
-.rewindGhostOut {
-  position: absolute;
-  pointer-events: none;
-  z-index: 14;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: rewindFadeOut 0.6s ease-in forwards;
-}
-
-@keyframes rewindFadeOut {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-
-.rewindGhostIn {
-  position: absolute;
-  pointer-events: none;
-  z-index: 14;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: rewindFadeIn 0.6s ease-out forwards;
-}
-
-@keyframes rewindFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
 }

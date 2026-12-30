@@ -59,6 +59,11 @@ export interface MoveRecord {
   readonly cardId?: CardId;
 }
 
+export interface CatacombState {
+  readonly cells: Square[];
+  readonly startTurn: number;
+}
+
 export interface BoardSnapshot {
   readonly width: number;
   readonly height: number;
@@ -72,6 +77,8 @@ export interface BoardSnapshot {
   readonly decks: Readonly<Record<Color, readonly CardInstance[]>>;
   readonly discards: Readonly<Record<Color, readonly CardInstance[]>>;
   readonly points: Readonly<Record<Color, number>>;
+  readonly activeModifiers: readonly string[];
+  readonly catacomb: CatacombState | null;
 }
 
 export interface GameState {

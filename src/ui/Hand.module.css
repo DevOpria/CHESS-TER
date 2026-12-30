@@ -47,7 +47,6 @@
   font-size: 14px;
   font-weight: 700;
   color: #ffd76a;
-  font-family: ui-monospace, monospace;
 }
 
 .empty {
@@ -72,6 +71,7 @@
 }
 
 .card {
+  position: relative;
   width: 100%;
   display: flex;
   align-items: stretch;
@@ -85,6 +85,19 @@
   cursor: pointer;
   overflow: hidden;
   transition: transform 0.1s ease, box-shadow 0.1s ease, opacity 0.25s ease, border-color 0.25s ease;
+}
+
+.card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--progress, 0%);
+  background: linear-gradient(90deg, rgba(78, 161, 255, 0.35), rgba(78, 161, 255, 0.15));
+  transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+  z-index: 0;
 }
 
 .card:hover:not(:disabled) {
@@ -108,6 +121,10 @@
   color: #cfcfcf;
   cursor: not-allowed;
   transition: background 0.4s ease, border-color 0.4s ease, opacity 0.4s ease;
+}
+
+.cardUsed::before {
+  width: 0%;
 }
 
 .cardUsed .cardTitle {
@@ -135,6 +152,7 @@
 
 .cardCostWrap {
   position: relative;
+  z-index: 1;
   flex: 0 0 40px;
   display: flex;
   align-items: center;
@@ -146,7 +164,6 @@
 .cardCost {
   font-size: 22px;
   font-weight: 800;
-  font-family: ui-monospace, monospace;
   color: #fff6d0;
 }
 
@@ -169,6 +186,8 @@
 }
 
 .cardBody {
+  position: relative;
+  z-index: 1;
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
