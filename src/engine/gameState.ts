@@ -21,6 +21,12 @@ export interface EngineConfig {
   height?: number;
 }
 
+export interface PlayCardResult {
+  state: GameState;
+  spawned: Square[];
+  cardId?: string;
+}
+
 let pieceCounter = 0;
 function nextId(prefix: string): string {
   pieceCounter++;
@@ -162,34 +168,36 @@ function evaluateStatusFor(
   return { kind: 'playing' };
 }
 
-export function playCard(
+/** Внутренняя реализация разыгрывания карты. */
+export function playCardWithResult(
   state: GameState,
   cardInstanceId: string,
   rules: Rule[] = defaultRuleSet(),
   events?: EventBus
-): GameState {
+): PlayCardResult {
   const color = state.board.sideToMove;
   const hand = state.hands[color];
   const idx = hand.findIndex(c => c.id === cardInstanceId);
-  if (idx === -1) return state;
+  if (idx === -1) return { state, spawned: [] };
 
   const def = CARD_DEFS[cardInstanceId];
-  if (!def || !def.isPlayable(color)) return state;
+  if (!def || !def.isPlayable(color)) return { state, spawned: [] };
 
   const board = boardFromSnapshot(state.board);
 
   const anyKingInCheck =
     CheckRule.isInCheck(board, 'white') || CheckRule.isInCheck(board, 'black');
   if (anyKingInCheck && !def.canPlayInCheck) {
-    return state;
+    return { state, spawned: [] };
   }
 
+  let spawned: Square[] = [];
   if (cardInstanceId === 'debut-chingis-knights') {
-    chingisKhansKnights(board, color);
+    spawned = chingisKhansKnights(board, color);
   }
 
   if (CheckRule.isInCheck(board, color)) {
-    return state;
+    return { state, spawned: [] };
   }
 
   const newSide: Color = def.consumesTurn
@@ -246,13 +254,26 @@ export function playCard(
   }
 
   return {
-    board: newSnapshot,
-    history: newHistory,
-    historyIndex: newHistory.length,
-    status,
-    initialSnapshot: state.initialSnapshot,
-    hands: newHands,
+    state: {
+      board: newSnapshot,
+      history: newHistory,
+      historyIndex: newHistory.length,
+      status,
+      initialSnapshot: state.initialSnapshot,
+      hands: newHands,
+    },
+    spawned,
+    cardId: cardInstanceId,
   };
+}
+
+export function playCard(
+  state: GameState,
+  cardInstanceId: string,
+  rules: Rule[] = defaultRuleSet(),
+  events?: EventBus
+): GameState {
+  return playCardWithResult(state, cardInstanceId, rules, events).state;
 }
 
 export function applyMove(

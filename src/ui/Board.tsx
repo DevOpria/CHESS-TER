@@ -2,72 +2,83 @@ import React from 'react';
 import { useGameStore } from './store';
 import { SquareView } from './Square';
 import styles from './Board.module.css';
-import type { Square } from '@engine/types';
-import { CheckRule } from '@engine/rules/CheckRule';
 import { boardFromSnapshot } from '@engine/gameState';
+import { CheckRule } from '@engine/rules/CheckRule';
+import { squareToAlgebraic } from '@engine/types';
 
 export function Board() {
   const game = useGameStore(s => s.game);
-  const selected = useGameStore(s => s.selectedSquare);
-  const legal = useGameStore(s => s.legalTargets);
-  const lastMove = useGameStore(s => s.lastMove);
   const selectSquare = useGameStore(s => s.selectSquare);
   const tryMoveTo = useGameStore(s => s.tryMoveTo);
+  const selectedSquare = useGameStore(s => s.selectedSquare);
+  const legalTargets = useGameStore(s => s.legalTargets);
+  const lastMove = useGameStore(s => s.lastMove);
 
-  const { width, height } = game.board;
+  const { width, height, pieces } = game.board;
+
   const board = boardFromSnapshot(game.board);
-  const inCheck = CheckRule.isInCheck(board, game.board.sideToMove);
+  const inCheckSide = CheckRule.isInCheck(board, game.board.sideToMove)
+    ? game.board.sideToMove
+    : null;
 
-  const handleClick = (sq: Square) => {
-    const piece = board.get(sq);
-    const isLegalTarget = legal.some(t => t.file === sq.file && t.rank === sq.rank);
-    if (isLegalTarget) {
+  const handleClick = (file: number, rank: number) => {
+    const sq = { file, rank };
+    if (
+      selectedSquare &&
+      legalTargets.some(t => t.file === file && t.rank === rank)
+    ) {
       tryMoveTo(sq);
       return;
     }
-    if (piece && piece.color === game.board.sideToMove) {
-      selectSquare(sq);
-    } else {
+    if (
+      selectedSquare &&
+      selectedSquare.file === file &&
+      selectedSquare.rank === rank
+    ) {
       selectSquare(null);
+      return;
     }
+    selectSquare(sq);
   };
-
-  // Рендер сверху вниз: rank = height-1 .. 0
-  const ranks = Array.from({ length: height }, (_, i) => height - 1 - i);
 
   return (
     <div
       className={styles.board}
-      style={{
-        gridTemplateColumns: `repeat(${width}, 1fr)`,
-        aspectRatio: `${width} / ${height}`,
-      }}
+      style={{ gridTemplateColumns: `repeat(${width}, 1fr)` }}
     >
-      {ranks.map(r =>
-        Array.from({ length: width }).map((_, f) => {
-          const sq: Square = { file: f, rank: r };
-          const piece = board.get(sq);
-          const isDark = (f + r) % 2 === 0;
-          const isSelected = !!selected && selected.file === f && selected.rank === r;
-          const isLegalTarget = legal.some(t => t.file === f && t.rank === r);
-          const isLastMove = !!lastMove && (
-            (lastMove.from.file === f && lastMove.from.rank === r) ||
-            (lastMove.to.file === f && lastMove.to.rank === r)
+      {Array.from({ length: height }, (_, rank) =>
+        Array.from({ length: width }, (_, file) => {
+          const found = pieces.find(p => p.square.file === file && p.square.rank === rank);
+          const isDark = (file + rank) % 2 === 1;
+          const isSelected = !!selectedSquare &&
+            selectedSquare.file === file && selectedSquare.rank === rank;
+          const isLegalTarget = legalTargets.some(
+            t => t.file === file && t.rank === rank
           );
-          const isCheckSquare = inCheck && piece?.kind === 'king' && piece.color === game.board.sideToMove;
-          const label = `${String.fromCharCode(97 + f)}${r + 1}`;
+          const isLastMove = !!lastMove && (
+            (lastMove.from.file === file && lastMove.from.rank === rank) ||
+            (lastMove.to.file === file && lastMove.to.rank === rank)
+          );
+          const isCheck =
+            !!inCheckSide &&
+            found?.piece.kind === 'king' &&
+            found.piece.color === inCheckSide;
+
+          const label = squareToAlgebraic({ file, rank }, height);
+
           return (
             <SquareView
-              key={`${f}-${r}`}
-              square={sq}
-              piece={piece}
+              key={`${file},${rank}`}
+              square={{ file, rank }}
+              piece={found?.piece}
+              pieceId={found?.id}
               isDark={isDark}
               isSelected={isSelected}
               isLegalTarget={isLegalTarget}
               isLastMove={isLastMove}
-              isCheck={isCheckSquare}
+              isCheck={isCheck}
               label={label}
-              onClick={() => handleClick(sq)}
+              onClick={() => handleClick(file, rank)}
             />
           );
         })
