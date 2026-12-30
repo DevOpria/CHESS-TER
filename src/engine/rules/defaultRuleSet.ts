@@ -5,6 +5,7 @@ import { PromotionRule } from './PromotionRule';
 import { FiftyMoveRule } from './FiftyMoveRule';
 import { ThreefoldRule } from './ThreefoldRule';
 import { CheckRule } from './CheckRule';
+import { ShadowKingRule } from './ShadowKingRule';
 
 export function defaultRuleSet(): Rule[] {
   return [
@@ -14,5 +15,6 @@ export function defaultRuleSet(): Rule[] {
     new CheckRule(),
     new FiftyMoveRule(),
     new ThreefoldRule(),
+    new ShadowKingRule(),
   ];
 }

@@ -15,12 +15,14 @@ interface Props {
   isLastMove: boolean;
   isCheck: boolean;
   label?: string;
+  showFile?: boolean;
+  showRank?: boolean;
   onClick: () => void;
 }
 
 export function SquareView({
-  piece, pieceId, isDark, isSelected, isLegalTarget, isPendingTarget,
-  isLastMove, isCheck, label, onClick,
+  square, piece, pieceId, isDark, isSelected, isLegalTarget, isPendingTarget,
+  isLastMove, isCheck, label, showFile, showRank, onClick,
 }: Props) {
   const spawnAnim = useGameStore(s => s.spawnAnim);
 
@@ -38,6 +40,9 @@ export function SquareView({
       ? spawnAnim[pieceId]
       : undefined;
 
+  const fileLetter = String.fromCharCode(97 + square.file);
+  const rankNumber = square.rank + 1;
+
   return (
     <button
       type="button"
@@ -45,6 +50,12 @@ export function SquareView({
       onClick={onClick}
       aria-label={label}
     >
+      {showRank && (
+        <span className={styles.coordRank}>{rankNumber}</span>
+      )}
+      {showFile && (
+        <span className={styles.coordFile}>{fileLetter}</span>
+      )}
       {isLegalTarget && <span className={styles.legalDot} />}
       {piece && (
         <span

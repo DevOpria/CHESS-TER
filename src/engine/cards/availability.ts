@@ -1,6 +1,7 @@
 import type { Board } from '../board';
-import type { Color } from '../types';
+import type { Color, MoveRecord } from '../types';
 import { CARD_DEFS } from './registry';
+import { canSuvorov } from './debuts';
 
 export interface CardAvailability {
   ok: boolean;
@@ -50,7 +51,9 @@ export function getCardAvailability(
   cardId: string,
   board: Board,
   color: Color,
-  anyKingInCheck: boolean
+  anyKingInCheck: boolean,
+  history: MoveRecord[],
+  historyIndex: number
 ): CardAvailability {
   const def = CARD_DEFS[cardId];
   if (!def) return { ok: false, reason: 'Неизвестная карта' };
@@ -80,6 +83,14 @@ export function getCardAvailability(
     case 'debut-chingis-knights':
       if (!hasEmptyHalfSquare(board, color)) {
         return { ok: false, reason: 'Нет свободных клеток на вашей половине' };
+      }
+      break;
+    case 'debut-suvorov':
+      if (historyIndex < 3) {
+        return { ok: false, reason: 'Прошло меньше трёх ходов' };
+      }
+      if (!canSuvorov(history, historyIndex, color)) {
+        return { ok: false, reason: 'За последние 3 хода вашу фигуру не съедали' };
       }
       break;
     default:

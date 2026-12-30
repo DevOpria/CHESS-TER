@@ -1,5 +1,6 @@
 import type { Board } from '../board';
 import type { Color, Piece, Square } from '../types';
+import type { MoveRecord } from '../types';
 
 let debutPieceCounter = 0;
 function nextDebutId(prefix: string): string {
@@ -113,4 +114,27 @@ export function berlinWall(board: Board, color: Color): Square[] {
     placed.push(sq);
   }
   return placed;
+}
+
+/**
+ * Проверка условия Суворова: в последних 3 записях истории была ли взята
+ * фигура цвета color (то есть владельца карты).
+ * В MoveRecord.capturedId указывает на съеденную фигуру, но её цвет нужно
+ * взять из истории доски до хода. Проще: смотрим на предыдущий снапшот и
+ * ищем фигуру с этим id — если её цвет совпадает с color, значит съели нашу.
+ */
+export function canSuvorov(history: MoveRecord[], historyIndex: number, color: Color): boolean {
+  const start = Math.max(0, historyIndex - 3);
+  for (let i = start; i < historyIndex; i++) {
+    const rec = history[i]!;
+    const capturedId = rec.move.capturedId;
+    if (!capturedId) continue;
+
+    // Снимок ДО этого хода:
+    const prevSnap = i > 0 ? history[i - 1]!.snapshotAfter : null;
+    if (!prevSnap) continue;
+    const captured = prevSnap.pieces.find(p => p.id === capturedId);
+    if (captured && captured.piece.color === color) return true;
+  }
+  return false;
 }

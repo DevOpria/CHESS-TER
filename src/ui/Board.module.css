@@ -110,3 +110,69 @@
     opacity: 1;
   }
 }
+
+.coordRank {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  font-size: 11px;
+  line-height: 1;
+  font-family: ui-monospace, monospace;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.coordFile {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  font-size: 11px;
+  line-height: 1;
+  font-family: ui-monospace, monospace;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* На тёмных клетках — светлый текст, на светлых — тёмный */
+.dark .coordRank,
+.dark .coordFile {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.boardWrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.boardInner {
+  position: relative;
+  width: 100%;
+  max-width: 640px; /* при желании подстрой под свой макет */
+}
+
+.board {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+}
+
+.kazakhGhost {
+  position: absolute;
+  pointer-events: none;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition-property: left, top;
+  transition-timing-function: ease-in-out;
+}
+
+.square {
+  position: relative;
+  /* ... остальные твои стили ... */
+}

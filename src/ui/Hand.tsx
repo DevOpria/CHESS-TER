@@ -44,7 +44,9 @@ export function Hand() {
         {hand.map(card => {
           const def = CARD_DEFS[card.id];
           if (!def) return null;
-          const availability = getCardAvailability(card.id, board, side, anyKingInCheck);
+          const availability = getCardAvailability(
+            card.id, board, side, anyKingInCheck, game.history, game.historyIndex
+          );
           const blocked = animating || !availability.ok;
           const isPending = pendingCardId === card.id;
           return (

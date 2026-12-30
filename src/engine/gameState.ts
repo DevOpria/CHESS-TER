@@ -205,6 +205,32 @@ export function playCardWithResult(
     return { state, spawned: [] };
   }
 
+  if (cardInstanceId === 'debut-suvorov') {
+    const targetIndex = state.historyIndex - 3;
+    if (targetIndex < 0) return { state, spawned: [] };
+    const prev = targetIndex > 0 ? state.history[targetIndex - 1]! : null;
+    const snap = prev ? prev.snapshotAfter : state.initialSnapshot;
+    const status = prev ? prev.statusAfter : { kind: 'playing' as const };
+
+    const newHands: Record<Color, CardInstance[]> = {
+      white: state.hands.white.filter(c => !(color === 'white' && c.id === cardInstanceId)),
+      black: state.hands.black.filter(c => !(color === 'black' && c.id === cardInstanceId)),
+    };
+
+    return {
+      state: {
+        board: snap,
+        history: state.history,
+        historyIndex: targetIndex,
+        status,
+        initialSnapshot: state.initialSnapshot,
+        hands: newHands,
+      },
+      spawned: [],
+      cardId: cardInstanceId,
+    };
+  }
+
   let spawned: Square[] = [];
   if (cardInstanceId === 'debut-chingis-knights') {
     spawned = chingisKhansKnights(board, color);
@@ -356,56 +382,17 @@ export function applyMove(
   const movedPiece = board.get(move.from);
   if (!movedPiece) return state;
 
+  // Базовое взятие по capturedId (обычные фигуры).
   const capturedPiece = move.capturedId ? board.findPiece(move.capturedId)?.piece : undefined;
-
-  if ((move.flags & MoveFlag.EnPassant) !== 0) {
-    const dir = movedPiece.color === 'white' ? -1 : 1;
-    board.remove({ file: move.to.file, rank: move.to.rank + dir });
-  } else if (capturedPiece) {
+  if (capturedPiece) {
     const c = board.findPiece(capturedPiece.id);
     if (c) board.remove(c.square);
   }
 
+  // Базовый перенос.
   board.remove(move.from);
-
-  let placedPiece: Piece = movedPiece;
-  if (move.promotion) {
-    const ctor = PIECE_REGISTRY.getPiece(move.promotion);
-    if (!ctor) return state;
-    placedPiece = new ctor({
-      id: movedPiece.id,
-      kind: move.promotion,
-      color: movedPiece.color,
-      data: { ...movedPiece.data, hasMoved: true },
-    });
-  } else {
-    placedPiece = { ...movedPiece, data: { ...movedPiece.data, hasMoved: true } };
-  }
+  const placedPiece: Piece = { ...movedPiece, data: { ...movedPiece.data, hasMoved: true } };
   board.set(move.to, placedPiece);
-
-  if ((move.flags & MoveFlag.CastleKingside) !== 0) {
-    const rank = move.from.rank;
-    const rook = board.remove({ file: board.width - 1, rank });
-    if (rook) board.set({ file: move.to.file - 1, rank }, rook);
-  } else if ((move.flags & MoveFlag.CastleQueenside) !== 0) {
-    const rank = move.from.rank;
-    const rook = board.remove({ file: 0, rank });
-    if (rook) board.set({ file: move.to.file + 1, rank }, rook);
-  }
-
-  if (capturedPiece?.kind === 'king') {
-    for (const e of board.entries()) {
-      if (e.piece.color === capturedPiece.color && e.piece.data?.isShadowKing === true) {
-        const revealed: Piece = {
-          ...e.piece,
-          kind: 'king',
-          data: { ...e.piece.data, revealed: true },
-        };
-        board.set(e.square, revealed);
-        break;
-      }
-    }
-  }
 
   const nextSide: Color = snapshot.sideToMove === 'white' ? 'black' : 'white';
   const mutable: MutableSnapshot = {
@@ -417,6 +404,11 @@ export function applyMove(
     board,
     sideToMove: nextSide,
   };
+
+  // Спецэффекты хода — в правилах.
+  for (const rule of rules) {
+    rule.applyMove?.(ctx, move, board, mutable);
+  }
 
   for (const rule of rules) {
     rule.onAfterMove?.(ctx, move, mutable);

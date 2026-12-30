@@ -70,74 +70,80 @@ export function Board() {
 
   return (
     <div className={styles.boardWrap}>
-      <div
-        className={styles.board}
-        style={{ gridTemplateColumns: `repeat(${width}, 1fr)` }}
-      >
-        {rows.map(rank =>
-          Array.from({ length: width }, (_, file) => {
-            const found = piecesSource.find(p => p.square.file === file && p.square.rank === rank);
-            const idx = eatenIndex(file, rank);
-            const hideEaten = isAnim && idx !== -1 && idx < kazakhAnim.currentIndex;
+      <div className={styles.boardInner}>
+        <div
+          className={styles.board}
+          style={{ gridTemplateColumns: `repeat(${width}, 1fr)` }}
+        >
+          {rows.map(rank =>
+            Array.from({ length: width }, (_, file) => {
+              const found = piecesSource.find(p => p.square.file === file && p.square.rank === rank);
+              const idx = eatenIndex(file, rank);
+              const hideEaten = isAnim && idx !== -1 && idx < kazakhAnim.currentIndex;
 
-            const isDark = (file + rank) % 2 === 1;
-            const isSelected = !!selectedSquare &&
-              selectedSquare.file === file && selectedSquare.rank === rank;
-            const isLegalTarget = legalTargets.some(
-              t => t.file === file && t.rank === rank
-            );
+              const isDark = (file + rank) % 2 === 1;
+              const isSelected = !!selectedSquare &&
+                selectedSquare.file === file && selectedSquare.rank === rank;
+              const isLegalTarget = legalTargets.some(
+                t => t.file === file && t.rank === rank
+              );
 
-            const isPendingTarget =
-              !!pendingCardId &&
-              !!found &&
-              found.piece.kind === 'pawn' &&
-              found.piece.color === game.board.sideToMove;
+              const isPendingTarget =
+                !!pendingCardId &&
+                !!found &&
+                found.piece.kind === 'pawn' &&
+                found.piece.color === game.board.sideToMove;
 
-            const isLastMove = !!lastMove && (
-              (lastMove.from.file === file && lastMove.from.rank === rank) ||
-              (lastMove.to.file === file && lastMove.to.rank === rank)
-            );
-            const isCheck =
-              !!inCheckSide &&
-              found?.piece.kind === 'king' &&
-              found.piece.color === inCheckSide;
+              const isLastMove = !!lastMove && (
+                (lastMove.from.file === file && lastMove.from.rank === rank) ||
+                (lastMove.to.file === file && lastMove.to.rank === rank)
+              );
+              const isCheck =
+                !!inCheckSide &&
+                found?.piece.kind === 'king' &&
+                found.piece.color === inCheckSide;
 
-            const label = squareToAlgebraic({ file, rank }, height);
+              const label = squareToAlgebraic({ file, rank }, height);
+              const showFile = rank === 0;
+              const showRank = file === 0;
 
-            return (
-              <SquareView
-                key={`${file},${rank}`}
-                square={{ file, rank }}
-                piece={hideEaten ? undefined : found?.piece}
-                pieceId={hideEaten ? undefined : found?.id}
-                isDark={isDark}
-                isSelected={isSelected}
-                isLegalTarget={isLegalTarget}
-                isPendingTarget={isPendingTarget}
-                isLastMove={isLastMove}
-                isCheck={isCheck}
-                label={label}
-                onClick={() => handleClick(file, rank)}
-              />
-            );
-          })
+              return (
+                <SquareView
+                  key={`${file},${rank}`}
+                  square={{ file, rank }}
+                  piece={hideEaten ? undefined : found?.piece}
+                  pieceId={hideEaten ? undefined : found?.id}
+                  isDark={isDark}
+                  isSelected={isSelected}
+                  isLegalTarget={isLegalTarget}
+                  isPendingTarget={isPendingTarget}
+                  isLastMove={isLastMove}
+                  isCheck={isCheck}
+                  label={label}
+                  showFile={showFile}
+                  showRank={showRank}
+                  onClick={() => handleClick(file, rank)}
+                />
+              );
+            })
+          )}
+        </div>
+
+        {isAnim && currentCell && (
+          <div
+            className={styles.kazakhGhost}
+            style={{
+              width: `${100 / width}%`,
+              height: `${100 / height}%`,
+              left: `${(currentCell.file / width) * 100}%`,
+              top: `${((height - 1 - currentCell.rank) / height) * 100}%`,
+              transitionDuration: `${kazakhAnim.stepMs}ms`,
+            }}
+          >
+            <PawnSvg color="black" />
+          </div>
         )}
       </div>
-
-      {isAnim && currentCell && (
-        <div
-          className={styles.kazakhGhost}
-          style={{
-            width: `${100 / width}%`,
-            height: `${100 / height}%`,
-            left: `${(currentCell.file / width) * 100}%`,
-            top: `${((height - 1 - currentCell.rank) / height) * 100}%`,
-            transitionDuration: `${kazakhAnim.stepMs}ms`,
-          }}
-        >
-          <PawnSvg color="black" />
-        </div>
-      )}
     </div>
   );
 }

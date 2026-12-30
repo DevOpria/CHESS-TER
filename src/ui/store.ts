@@ -36,6 +36,7 @@ interface EngineSlice {
   kazakhAnim: KazahAnim;
   pendingCardId: string | null;
   peterUndoState: GameState | null;
+  suvorovUndoState: GameState | null;
 
   selectSquare: (sq: Square | null) => void;
   tryMoveTo: (sq: Square) => void;
@@ -65,6 +66,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
   },
   pendingCardId: null,
   peterUndoState: null,
+  suvorovUndoState: null,
 
   selectSquare: (sq) => {
     if (get().kazakhAnim.active) return;
@@ -122,7 +124,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
     const next = applyMove(game, chosen, rules, events);
     set({
       game: next, selectedSquare: null, legalTargets: [],
-      lastMove: chosen, spawnAnim: {}, peterUndoState: null,
+      lastMove: chosen, spawnAnim: {}, peterUndoState: null, suvorovUndoState: null,
     });
   },
 
@@ -142,6 +144,19 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
 
     const res = playCardWithResult(game, id, rules, events, target);
 
+    if (id === 'debut-suvorov') {
+      set({
+        game: res.state,
+        selectedSquare: null,
+        legalTargets: [],
+        spawnAnim: {},
+        pendingCardId: null,
+        suvorovUndoState: game,
+        peterUndoState: null,
+      });
+      return;
+    }
+
     if (id === 'debut-peter-great') {
       set({
         game: res.state,
@@ -150,6 +165,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
         spawnAnim: {},
         pendingCardId: null,
         peterUndoState: game,
+        suvorovUndoState: null,
       });
       return;
     }
@@ -164,6 +180,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
         spawnAnim: {},
         pendingCardId: null,
         peterUndoState: null,
+        suvorovUndoState: null,
         kazakhAnim: {
           active: true,
           cells: res.spawned,
@@ -179,7 +196,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
     if (res.spawned.length === 0) {
       set({
         game: res.state, selectedSquare: null, legalTargets: [],
-        spawnAnim: {}, pendingCardId: null, peterUndoState: null,
+        spawnAnim: {}, pendingCardId: null, peterUndoState: null, suvorovUndoState: null,
       });
       return;
     }
@@ -194,7 +211,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
     }
     set({
       game: res.state, selectedSquare: null, legalTargets: [],
-      spawnAnim: anim, pendingCardId: null, peterUndoState: null,
+      spawnAnim: anim, pendingCardId: null, peterUndoState: null, suvorovUndoState: null,
     });
   },
 
@@ -232,7 +249,21 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
   },
 
   undo: () => {
-    const { game, peterUndoState } = get();
+    const { game, suvorovUndoState, peterUndoState } = get();
+    if (suvorovUndoState) {
+      set({
+        game: suvorovUndoState,
+        selectedSquare: null,
+        legalTargets: [],
+        spawnAnim: {},
+        pendingCardId: null,
+        suvorovUndoState: null,
+        kazakhAnim: {
+          active: false, cells: [], stepMs: 0, currentIndex: 0, targetCell: null, prevPieces: [],
+        },
+      });
+      return;
+    }
     if (peterUndoState) {
       set({
         game: peterUndoState,
@@ -268,6 +299,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       spawnAnim: {},
       pendingCardId: null,
       peterUndoState: null,
+      suvorovUndoState: null,
       kazakhAnim: {
         active: false, cells: [], stepMs: 0, currentIndex: 0, targetCell: null, prevPieces: [],
       },
@@ -283,6 +315,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       spawnAnim: {},
       pendingCardId: null,
       peterUndoState: null,
+      suvorovUndoState: null,
       kazakhAnim: {
         active: false, cells: [], stepMs: 0, currentIndex: 0, targetCell: null, prevPieces: [],
       },
