@@ -11,6 +11,7 @@ interface Props {
   isDark: boolean;
   isSelected: boolean;
   isLegalTarget: boolean;
+  isPendingTarget?: boolean;
   isLastMove: boolean;
   isCheck: boolean;
   label?: string;
@@ -18,7 +19,8 @@ interface Props {
 }
 
 export function SquareView({
-  piece, pieceId, isDark, isSelected, isLegalTarget, isLastMove, isCheck, label, onClick,
+  piece, pieceId, isDark, isSelected, isLegalTarget, isPendingTarget,
+  isLastMove, isCheck, label, onClick,
 }: Props) {
   const spawnAnim = useGameStore(s => s.spawnAnim);
 
@@ -28,6 +30,7 @@ export function SquareView({
     isSelected ? styles.selected : '',
     isLastMove ? styles.lastMove : '',
     isCheck ? styles.check : '',
+    isPendingTarget ? styles.pendingTarget : '',
   ].filter(Boolean).join(' ');
 
   const delay =

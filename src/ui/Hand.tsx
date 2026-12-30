@@ -8,6 +8,8 @@ import styles from './Hand.module.css';
 export function Hand() {
   const game = useGameStore(s => s.game);
   const playCardById = useGameStore(s => s.playCardById);
+  const animating = useGameStore(s => s.kazakhAnim.active);
+  const pendingCardId = useGameStore(s => s.pendingCardId);
 
   const side = game.board.sideToMove;
   const hand = game.hands[side];
@@ -28,21 +30,31 @@ export function Hand() {
   return (
     <div className={styles.hand}>
       <div className={styles.title}>Рука ({side === 'white' ? 'белые' : 'чёрные'})</div>
+      {animating && (
+        <div className={styles.warning}>Идёт разыгрывание дебюта...</div>
+      )}
       {anyKingInCheck && (
         <div className={styles.warning}>Шах на доске — карты заблокированы</div>
+      )}
+      {pendingCardId && (
+        <div className={styles.warning}>Выберите свою пешку для дебюта</div>
       )}
       <div className={styles.cards}>
         {hand.map(card => {
           const def = CARD_DEFS[card.id];
           if (!def) return null;
-          const blocked = anyKingInCheck && !def.canPlayInCheck;
+          const blocked =
+            animating || (anyKingInCheck && !def.canPlayInCheck);
+          const isPending = pendingCardId === card.id;
           return (
             <button
               key={card.id}
-              className={`${styles.card} ${blocked ? styles.cardBlocked : ''}`}
+              className={`${styles.card} ${blocked ? styles.cardBlocked : ''} ${isPending ? styles.cardPending : ''}`}
               onClick={() => playCardById(card.id)}
               disabled={blocked}
-              title={blocked ? 'Нельзя играть во время шаха' : def.description}
+              title={blocked
+                ? (animating ? 'Подождите окончания анимации' : 'Нельзя играть во время шаха')
+                : def.description}
             >
               <span className={styles.cardTitle}>{def.title}</span>
               <span className={styles.cardDesc}>{def.description}</span>

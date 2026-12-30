@@ -10,7 +10,8 @@ import { defaultRuleSet } from './rules/defaultRuleSet';
 import { PIECE_REGISTRY } from './registry';
 import { toSAN } from './notation';
 import type { EventBus } from './events';
-import { CARD_DEFS, chingisKhansKnights } from './cards/registry';
+import { CARD_DEFS, chingisKhansKnights, hungryKazakh, peterTheGreat } from './cards/registry';
+import { getStartingDeck } from './cards/cardConfig';
 
 import './registry';
 
@@ -34,10 +35,19 @@ function nextId(prefix: string): string {
 }
 
 function initialHands(): Record<Color, CardInstance[]> {
+  const toInstances = (ids: string[], owner: Color): CardInstance[] =>
+    ids.map(id => ({ id, owner }));
   return {
-    white: [{ id: 'debut-chingis-knights', owner: 'white' }],
-    black: [],
+    white: toInstances(getStartingDeck('white'), 'white'),
+    black: toInstances(getStartingDeck('black'), 'black'),
   };
+}
+
+function hasKingLike(board: Board, color: Color): boolean {
+  return board.entries().some(e =>
+    e.piece.color === color &&
+    (e.piece.kind === 'king' || e.piece.data?.isShadowKing === true)
+  );
 }
 
 export function createInitialState(config: EngineConfig = {}): GameState {
@@ -134,8 +144,8 @@ function evaluateStatusFor(
   moveHistory: Move[],
   rules: Rule[]
 ): GameStatus {
-  const whiteKing = board.findKing('white');
-  const blackKing = board.findKing('black');
+  const whiteKing = hasKingLike(board, 'white');
+  const blackKing = hasKingLike(board, 'black');
   if (!whiteKing || !blackKing) {
     const winner: Color = whiteKing ? 'white' : 'black';
     return { kind: 'checkmate', winner, reason: 'king captured' };
@@ -168,12 +178,12 @@ function evaluateStatusFor(
   return { kind: 'playing' };
 }
 
-/** Внутренняя реализация разыгрывания карты. */
 export function playCardWithResult(
   state: GameState,
   cardInstanceId: string,
   rules: Rule[] = defaultRuleSet(),
-  events?: EventBus
+  events?: EventBus,
+  target?: Square
 ): PlayCardResult {
   const color = state.board.sideToMove;
   const hand = state.hands[color];
@@ -182,6 +192,10 @@ export function playCardWithResult(
 
   const def = CARD_DEFS[cardInstanceId];
   if (!def || !def.isPlayable(color)) return { state, spawned: [] };
+
+  if (def.enabled === false) return { state, spawned: [] };
+  const allowed = def.allowedFor ?? ['white', 'black'];
+  if (!allowed.includes(color)) return { state, spawned: [] };
 
   const board = boardFromSnapshot(state.board);
 
@@ -194,6 +208,13 @@ export function playCardWithResult(
   let spawned: Square[] = [];
   if (cardInstanceId === 'debut-chingis-knights') {
     spawned = chingisKhansKnights(board, color);
+  } else if (cardInstanceId === 'debut-hungry-kazakh') {
+    spawned = hungryKazakh(board, color);
+  } else if (cardInstanceId === 'debut-peter-great') {
+    if (!target) return { state, spawned: [] };
+    const res = peterTheGreat(board, color, target);
+    if (!res) return { state, spawned: [] };
+    spawned = [res];
   }
 
   if (CheckRule.isInCheck(board, color)) {
@@ -230,6 +251,34 @@ export function playCardWithResult(
     board, newSide, state.board.castlingRights, null,
     state.board.halfMoveClock + 1, fullPosHistory, moveHistory, rules
   );
+
+  // Для Петра не добавляем запись в историю — враг не увидит.
+  if (cardInstanceId === 'debut-peter-great') {
+    if (events) {
+      events.emit({
+        type: 'onMoveMade',
+        move: {
+          from: { file: 0, rank: 0 },
+          to: { file: 0, rank: 0 },
+          pieceId: 'card',
+          flags: MoveFlag.Card,
+          cardId: cardInstanceId,
+        },
+      });
+    }
+    return {
+      state: {
+        board: newSnapshot,
+        history: state.history,
+        historyIndex: state.historyIndex,
+        status,
+        initialSnapshot: state.initialSnapshot,
+        hands: newHands,
+      },
+      spawned,
+      cardId: cardInstanceId,
+    };
+  }
 
   const cardMove: Move = {
     from: { file: 0, rank: 0 },
@@ -271,9 +320,10 @@ export function playCard(
   state: GameState,
   cardInstanceId: string,
   rules: Rule[] = defaultRuleSet(),
-  events?: EventBus
+  events?: EventBus,
+  target?: Square
 ): GameState {
-  return playCardWithResult(state, cardInstanceId, rules, events).state;
+  return playCardWithResult(state, cardInstanceId, rules, events, target).state;
 }
 
 export function applyMove(
@@ -306,7 +356,6 @@ export function applyMove(
   if (!movedPiece) return state;
 
   const capturedPiece = move.capturedId ? board.findPiece(move.capturedId)?.piece : undefined;
-  if (capturedPiece?.kind === 'king') return state;
 
   if ((move.flags & MoveFlag.EnPassant) !== 0) {
     const dir = movedPiece.color === 'white' ? -1 : 1;
@@ -341,6 +390,20 @@ export function applyMove(
     const rank = move.from.rank;
     const rook = board.remove({ file: 0, rank });
     if (rook) board.set({ file: move.to.file + 1, rank }, rook);
+  }
+
+  if (capturedPiece?.kind === 'king') {
+    for (const e of board.entries()) {
+      if (e.piece.color === capturedPiece.color && e.piece.data?.isShadowKing === true) {
+        const revealed: Piece = {
+          ...e.piece,
+          kind: 'king',
+          data: { ...e.piece.data, revealed: true },
+        };
+        board.set(e.square, revealed);
+        break;
+      }
+    }
   }
 
   const nextSide: Color = snapshot.sideToMove === 'white' ? 'black' : 'white';

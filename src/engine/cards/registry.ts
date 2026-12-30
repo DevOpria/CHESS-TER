@@ -1,5 +1,5 @@
 import type { CardDef, CardId } from './types';
-import { chingisKhansKnights } from './debuts';
+import { chingisKhansKnights, hungryKazakh, peterTheGreat } from './debuts';
 
 export const CARD_DEFS: Record<CardId, CardDef> = {
   'debut-chingis-knights': {
@@ -9,6 +9,29 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     isPlayable: () => true,
     consumesTurn: true,
     canPlayInCheck: false,
+    enabled: true,
+    allowedFor: ['white', 'black'],
+  },
+  'debut-hungry-kazakh': {
+    id: 'debut-hungry-kazakh',
+    title: 'Дебют голодного казаха',
+    description: 'Съедает всех коней противника. На клетке последнего съеденного появляется ваша пешка. Тратит ход.',
+    isPlayable: () => true,
+    consumesTurn: true,
+    canPlayInCheck: false,
+    enabled: true,
+    allowedFor: ['white', 'black'],
+  },
+  'debut-peter-great': {
+    id: 'debut-peter-great',
+    title: 'Дебют Петра Первого',
+    description: 'Выберите свою пешку — она станет теневым королём. Ход не тратится. Соперник не узнает о дебюте.',
+    isPlayable: () => true,
+    consumesTurn: false,   // ← не тратит ход
+    canPlayInCheck: false,
+    enabled: true,
+    allowedFor: ['white', 'black'],
+    requiresTarget: true,
   },
 };
 
@@ -16,4 +39,4 @@ export function getCardDef(id: CardId): CardDef | undefined {
   return CARD_DEFS[id];
 }
 
-export { chingisKhansKnights };
+export { chingisKhansKnights, hungryKazakh, peterTheGreat };

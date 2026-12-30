@@ -7,8 +7,9 @@ export interface CardDef {
   readonly title: string;
   readonly description: string;
   readonly isPlayable: (color: Color) => boolean;
-  /** Тратит ли карта ход. */
   readonly consumesTurn: boolean;
-  /** Можно ли разыграть карту, когда на доске есть шах (любой стороне). */
   readonly canPlayInCheck?: boolean;
+  readonly enabled?: boolean;
+  readonly allowedFor?: Color[];
+  readonly requiresTarget?: boolean;
 }

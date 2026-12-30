@@ -5,7 +5,6 @@ import type { Rule, RuleContext } from './rules/Rule';
 import { CheckRule } from './rules/CheckRule';
 import { getMoveSquares, getMoveFlags } from './registry';
 
-/** Псевдо-легальные ходы: атаки фигур без учёта шаха. */
 export function generatePseudoMoves(
   board: Board,
   square: Square
@@ -19,7 +18,6 @@ export function generatePseudoMoves(
     const to: Square = { file: f, rank: r };
     const target = board.get(to);
     if (target && target.color === piece.color) continue;
-    if (target && target.kind === 'king' && target.color !== piece.color) continue;
     const flags =
       getMoveFlags(piece, board, square, to) |
       (target ? MoveFlag.Capture : MoveFlag.Normal);
@@ -34,7 +32,6 @@ export function generatePseudoMoves(
   return out;
 }
 
-/** Собрать контекст правил для текущей позиции. */
 export function buildRuleContext(
   board: Board,
   sideToMove: Color,
