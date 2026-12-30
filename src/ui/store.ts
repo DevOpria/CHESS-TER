@@ -117,6 +117,7 @@ const MOVE_ANIM_MS = 180;
 const DEATH_ANIM_MS = 400;
 const BANNER_VISIBLE_MS = 2200;
 const REWIND_MS = 600;
+const LEAVE_FALLBACK_MS = 500;
 
 const emptyKazakhAnim = (): KazahAnim => ({
   active: false, cells: [], stepMs: 0, currentIndex: 0,
@@ -172,6 +173,13 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
     const cur = get().modToast;
     if (!cur || cur.leaving) return;
     set({ modToast: { ...cur, leaving: true } });
+    const id = cur.id;
+    setTimeout(() => {
+      const now = get().modToast;
+      if (now && now.id === id && now.leaving) {
+        set({ modToast: null, modsTabVisible: true });
+      }
+    }, LEAVE_FALLBACK_MS);
   },
 
   finalizeModToast: () => {
@@ -190,6 +198,10 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       const cur = get().banner;
       if (cur && cur.key === key) {
         set({ banner: { ...cur, leaving: true } });
+        setTimeout(() => {
+          const cur2 = get().banner;
+          if (cur2 && cur2.key === key && cur2.leaving) set({ banner: null });
+        }, LEAVE_FALLBACK_MS);
       }
     }, BANNER_VISIBLE_MS);
   },
@@ -220,6 +232,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
   },
 
   selectSquare: (sq) => {
+    if (get().game.status.kind !== 'playing') return;
     if (get().kazakhAnim.active) return;
     const pending = get().pendingCardId;
     if (pending) {
@@ -279,6 +292,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
   },
 
   tryMoveTo: (sq) => {
+    if (get().game.status.kind !== 'playing') return;
     if (get().kazakhAnim.active) return;
     const { game, rules, selectedSquare, events } = get();
     if (!selectedSquare) return;
@@ -384,6 +398,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
   },
 
   playCardById: (id, target) => {
+    if (get().game.status.kind !== 'playing') return;
     if (get().kazakhAnim.active) return;
     const def = CARD_DEFS[id];
     if (def?.requiresTarget && !target) {

@@ -52,10 +52,8 @@ export function ModifierToast() {
       <div
         className={`${styles.toast} ${toast.leaving ? styles.leaving : ''}`}
         onClick={e => e.stopPropagation()}
-        onAnimationEnd={e => {
-          if (e.animationName.includes('toastOut') && toast.leaving) {
-            finalize();
-          }
+        onAnimationEnd={() => {
+          if (toast.leaving) finalize();
         }}
       >
         <div className={styles.title}>Время хаоса!</div>

@@ -10,9 +10,19 @@
   animation: overlayIn 0.15s ease-out;
 }
 
+.overlayLeaving {
+  animation: overlayOut 0.2s ease-in forwards;
+  pointer-events: none;
+}
+
 @keyframes overlayIn {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+@keyframes overlayOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 .modal {
@@ -27,6 +37,10 @@
   animation: modalIn 0.18s ease-out;
 }
 
+.leaving {
+  animation: modalOut 0.2s ease-in forwards;
+}
+
 @keyframes modalIn {
   from {
     opacity: 0;
@@ -35,6 +49,17 @@
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes modalOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
   }
 }
 

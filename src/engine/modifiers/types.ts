@@ -14,10 +14,10 @@ export interface ModifierResult {
 export interface Modifier {
   readonly id: string;
   readonly title: string;
-  /** Полное описание — показывается в уведомлении «Время хаоса!». */
   readonly description: string;
-  /** Краткое описание — показывается в списке «Хаос». */
   readonly shortDescription: string;
+  /** Дополнительные очки за взятие фигуры обычным ходом. */
+  readonly captureBonus?: number;
   onAfterMove?(
     ctx: ModifierContext,
     move: Move,

@@ -38,9 +38,9 @@ export function harvestCatacombs(
   );
 
   if (whiteHasKing && blackHasKing) return null;
-  if (whiteHasKing && !blackHasKing) return { kind: 'checkmate', winner: 'white', reason: 'catacombs' };
-  if (!whiteHasKing && blackHasKing) return { kind: 'checkmate', winner: 'black', reason: 'catacombs' };
-  return { kind: 'draw', reason: 'catacombs' };
+  if (whiteHasKing && !blackHasKing) return { kind: 'checkmate', winner: 'white', reason: 'катакомбы' };
+  if (!whiteHasKing && blackHasKing) return { kind: 'checkmate', winner: 'black', reason: 'катакомбы' };
+  return { kind: 'draw', reason: 'катакомбы' };
 }
 
 export class CatacombsModifier implements Modifier {
@@ -61,7 +61,6 @@ export class CatacombsModifier implements Modifier {
     const since = ctx.historyIndex - cat.startTurn;
     if (since <= 0) return;
 
-    // Позиция внутри 5-ходового цикла: 1..5.
     const cyclePos = ((since - 1) % 5) + 1;
 
     let status: GameStatus | null = null;

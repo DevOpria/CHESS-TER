@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './HelpModal.module.css';
 
@@ -16,9 +16,31 @@ const DEBUT_BANS = [
 ];
 
 export function HelpModal({ mode, onClose }: Props) {
+  const [leaving, setLeaving] = useState(false);
+
+  useEffect(() => {
+    setLeaving(false);
+  }, [mode]);
+
+  const requestClose = () => {
+    if (leaving) return;
+    setLeaving(true);
+  };
+
+  const handleAnimationEnd = () => {
+    if (leaving) onClose();
+  };
+
   const modal = (
-    <div className={styles.overlay} onClick={onClose}>
-      <div className={styles.modal} onClick={e => e.stopPropagation()}>
+    <div
+      className={`${styles.overlay} ${leaving ? styles.overlayLeaving : ''}`}
+      onClick={requestClose}
+    >
+      <div
+        className={`${styles.modal} ${leaving ? styles.leaving : ''}`}
+        onClick={e => e.stopPropagation()}
+        onAnimationEnd={handleAnimationEnd}
+      >
         <div className={styles.modalHeader}>
           <div className={styles.modalTitle}>
             {mode === 'debuts' ? 'Дебюты' : 'Режим хаоса'}
@@ -26,7 +48,7 @@ export function HelpModal({ mode, onClose }: Props) {
           <button
             type="button"
             className={styles.closeButton}
-            onClick={onClose}
+            onClick={requestClose}
             title="Закрыть"
           >
             ×
@@ -96,8 +118,14 @@ export function HelpModal({ mode, onClose }: Props) {
                 <div className={styles.sectionTitle}>Совет</div>
                 <div className={styles.text}>
                   Модификаторы могут убивать фигуры, менять стоимость карт и
-                  ломать привычные правила. Следи за красными клетками: они
+                  ломать привычные правила. Следи за цветными клетками: они
                   подсказывают, где будет опасно.
+                </div>
+              </div>
+
+              <div className={styles.section}>
+                <div className={styles.text} style={{ fontWeight: 700, color: '#ff9a9a' }}>
+                  Войдя в хаос — забудь про баланс.
                 </div>
               </div>
             </>

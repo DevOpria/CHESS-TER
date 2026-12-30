@@ -2,31 +2,39 @@ import type { Color, Piece, PieceId, Square } from './types';
 import { squareKey } from './types';
 import { inBounds } from './coords';
 
-/**
- * Чистое хранилище фигур. Никаких правил ходов, шаха, рокировки —
- * только CRUD по координатам. Размер берётся из конструктора.
- */
 export class Board {
   readonly width: number;
   readonly height: number;
+  readonly rotated90: boolean;
   private cells: Map<string, Piece>;
 
-  constructor(width: number, height: number, cells?: Map<string, Piece>) {
+  constructor(
+    width: number,
+    height: number,
+    cells?: Map<string, Piece>,
+    rotated90 = false
+  ) {
     this.width = width;
     this.height = height;
+    this.rotated90 = rotated90;
     this.cells = cells ? new Map(cells) : new Map();
   }
 
-  static from(w: number, h: number, pieces: ReadonlyArray<{ piece: Piece; square: Square }>): Board {
+  static from(
+    w: number,
+    h: number,
+    pieces: ReadonlyArray<{ piece: Piece; square: Square }>,
+    rotated90 = false
+  ): Board {
     const map = new Map<string, Piece>();
     for (const { piece, square } of pieces) {
       map.set(squareKey(square), piece);
     }
-    return new Board(w, h, map);
+    return new Board(w, h, map, rotated90);
   }
 
   clone(): Board {
-    return new Board(this.width, this.height, this.cells);
+    return new Board(this.width, this.height, this.cells, this.rotated90);
   }
 
   get(square: Square): Piece | undefined {

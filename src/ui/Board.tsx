@@ -28,6 +28,7 @@ export function Board() {
   const rewind = useGameStore(s => s.rewind);
   const setRewindPhase = useGameStore(s => s.setRewindPhase);
   const clearRewind = useGameStore(s => s.clearRewind);
+  const finalizeBanner = useGameStore(s => s.finalizeBanner);
 
   const { width, height } = game.board;
   const catacombCells = game.board.catacomb?.cells ?? [];
@@ -304,16 +305,18 @@ export function Board() {
           </div>
         )}
 
-{banner && (
-  <div
-    key={banner.key}
-    className={`${styles.debutBanner} ${banner.leaving ? styles.debutBannerLeaving : ''}`}
-    onAnimationEnd={e => {
-      if (banner.leaving) {
-        useGameStore.getState().finalizeBanner(banner.key);
-      }
-    }}
-  >
-    {banner.text}
-  </div>
-)}
+        {banner && (
+          <div
+            key={banner.key}
+            className={`${styles.debutBanner} ${banner.leaving ? styles.debutBannerLeaving : ''}`}
+            onAnimationEnd={() => {
+              if (banner.leaving) finalizeBanner(banner.key);
+            }}
+          >
+            {banner.text}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -12,8 +12,8 @@ import { toSAN } from './notation';
 import type { EventBus } from './events';
 import { CARD_DEFS, chingisKhansKnights, hungryKazakh, peterTheGreat, berlinWall, caesarDefection } from './cards/registry';
 import { dealInitialHand, DRAW_PER_TURN } from './cards/cardConfig';
-import { MODIFIER_LIST, CATACOMBS_ID, getModifier } from './modifiers/registry';
-import { createCatacombs } from './modifiers/catacombs';
+import { MODIFIER_LIST, CATACOMBS_ID, MIROZDANIE_ID, getModifier } from './modifiers/registry';
+import { createCatacombs, catacombsCellCount } from './modifiers/catacombs';
 
 import './registry';
 
@@ -52,8 +52,6 @@ function activateNextModifier(
   const activeModifiers = [...prevActive];
   let catacomb = prevCatacomb;
 
-  // Первый модификатор — когда historyIndex >= 10 и ещё нет активных.
-  // Далее — каждые 10 ходов от момента последней активации (упрощённо: если (historyIndex - 10) % 10 === 0).
   const shouldActivate =
     activeModifiers.length === 0
       ? historyIndex >= 10
@@ -64,8 +62,10 @@ function activateNextModifier(
     if (available.length > 0) {
       const pick = available[Math.floor(Math.random() * available.length)]!;
       activeModifiers.push(pick.id);
+
       if (pick.id === CATACOMBS_ID) {
-        catacomb = createCatacombs(board, historyIndex);
+        const count = catacombsCellCount(activeModifiers);
+        catacomb = createCatacombs(board, historyIndex, count);
       }
     }
   }
@@ -80,7 +80,8 @@ function applyActiveModifiers(
   move: Move,
   activeModifiers: string[],
   catacomb: CatacombState | null
-): { catacomb: CatacombState | null; status: GameStatus | null } {
+): { board: Board; catacomb: CatacombState | null; status: GameStatus | null } {
+  let currentBoard = board;
   let cat = catacomb;
   let status: GameStatus | null = null;
 
@@ -89,18 +90,19 @@ function applyActiveModifiers(
     if (!mod) continue;
     const stateForMod = { catacomb: cat };
     const res = mod.onAfterMove?.(
-      { board, historyIndex, sideToMove },
+      { board: currentBoard, historyIndex, sideToMove, activeModifiers },
       move,
       stateForMod
     );
     cat = stateForMod.catacomb;
+    if (res?.board) currentBoard = res.board;
     if (res?.status) {
       status = res.status;
       break;
     }
   }
 
-  return { catacomb: cat, status };
+  return { board: currentBoard, catacomb: cat, status };
 }
 
 export function createInitialState(config: EngineConfig = {}): GameState {
@@ -134,7 +136,7 @@ export function createInitialState(config: EngineConfig = {}): GameState {
     pieces.push({ piece: mk(backRank[f]!, 'black'), square: { file: f, rank: height - 1 } });
   }
 
-  const board = Board.from(width, height, pieces);
+  const board = Board.from(width, height, pieces, false);
   const white = dealInitialHand('white');
   const black = dealInitialHand('black');
 
@@ -178,7 +180,8 @@ export function createInitialState(config: EngineConfig = {}): GameState {
 
 export function boardFromSnapshot(snapshot: BoardSnapshot): Board {
   const pieces = snapshot.pieces.map(p => ({ piece: p.piece, square: p.square }));
-  return Board.from(snapshot.width, snapshot.height, pieces);
+  const rotated = snapshot.activeModifiers.includes(MIROZDANIE_ID);
+  return Board.from(snapshot.width, snapshot.height, pieces, rotated);
 }
 
 function snapshotBoard(board: Board): BoardSnapshot['pieces'] {
@@ -254,6 +257,8 @@ export function playCardWithResult(
   events?: EventBus,
   target?: Square
 ): PlayCardResult {
+  if (state.status.kind !== 'playing') return { state, spawned: [] };
+
   const color = state.board.sideToMove;
   const hand = state.hands[color];
   const idx = hand.findIndex(c => c.id === cardInstanceId);
@@ -379,16 +384,29 @@ export function playCardWithResult(
   const modResult = applyActiveModifiers(
     board, newHistoryIndex, newSide, cardMove, activeModifiers, catacomb
   );
+  const finalBoard = modResult.board;
+
+  let castlingRights = state.board.castlingRights;
+  if (activeModifiers.includes(MIROZDANIE_ID)) {
+    castlingRights = {
+      white: { kingSide: false, queenSide: false },
+      black: { kingSide: false, queenSide: false },
+    };
+  }
+
+  const finalPosKey = computePositionKey(
+    finalBoard, newSide, castlingRights, null
+  );
 
   const newSnapshot: BoardSnapshot = {
-    width: state.board.width,
-    height: state.board.height,
-    pieces: snapshotBoard(board),
+    width: finalBoard.width,
+    height: finalBoard.height,
+    pieces: snapshotBoard(finalBoard),
     sideToMove: newSide,
-    castlingRights: state.board.castlingRights,
+    castlingRights,
     enPassantTarget: null,
     halfMoveClock: state.board.halfMoveClock + 1,
-    positionKey: newPosKey,
+    positionKey: finalPosKey,
     hands: newHands,
     decks: state.board.decks,
     discards: state.board.discards,
@@ -398,7 +416,7 @@ export function playCardWithResult(
   };
 
   const status = modResult.status ?? evaluateStatusFor(
-    board, newSide, state.board.castlingRights, null,
+    finalBoard, newSide, castlingRights, null,
     state.board.halfMoveClock + 1, fullPosHistory, moveHistory, rules
   );
 
@@ -473,6 +491,8 @@ export function applyMove(
   rules: Rule[] = defaultRuleSet(),
   events?: EventBus
 ): GameState {
+  if (state.status.kind !== 'playing') return state;
+
   const snapshot = state.board;
   const board = boardFromSnapshot(snapshot);
   const ctx = buildRuleContext(
@@ -534,6 +554,17 @@ export function applyMove(
     black: snapshot.points.black + (snapshot.sideToMove === 'black' ? 1 : 0),
   };
 
+  if (capturedPiece) {
+    let bonus = 0;
+    for (const modId of snapshot.activeModifiers) {
+      const mod = getModifier(modId);
+      if (mod?.captureBonus) bonus += mod.captureBonus;
+    }
+    if (bonus > 0) {
+      newPoints[snapshot.sideToMove] += bonus;
+    }
+  }
+
   const newHands: Record<Color, CardInstance[]> = {
     white: [...snapshot.hands.white],
     black: [...snapshot.hands.black],
@@ -574,16 +605,29 @@ export function applyMove(
   const modResult = applyActiveModifiers(
     board, newHistoryIndex, newSide, move, activeModifiers, catacomb
   );
+  const finalBoard = modResult.board;
+
+  let castlingRights = mutable.castlingRights;
+  if (activeModifiers.includes(MIROZDANIE_ID)) {
+    castlingRights = {
+      white: { kingSide: false, queenSide: false },
+      black: { kingSide: false, queenSide: false },
+    };
+  }
+
+  const finalPosKey = computePositionKey(
+    finalBoard, newSide, castlingRights, mutable.enPassantTarget
+  );
 
   const newSnapshot: BoardSnapshot = {
-    width: snapshot.width,
-    height: snapshot.height,
-    pieces: snapshotBoard(board),
+    width: finalBoard.width,
+    height: finalBoard.height,
+    pieces: snapshotBoard(finalBoard),
     sideToMove: newSide,
-    castlingRights: mutable.castlingRights,
+    castlingRights,
     enPassantTarget: mutable.enPassantTarget,
     halfMoveClock: mutable.halfMoveClock,
-    positionKey: newPosKey,
+    positionKey: finalPosKey,
     hands: newHands,
     decks: newDecks,
     discards: newDiscards,
@@ -593,12 +637,12 @@ export function applyMove(
   };
 
   const status = modResult.status ?? evaluateStatusFor(
-    board, newSide, mutable.castlingRights, mutable.enPassantTarget,
+    finalBoard, newSide, castlingRights, mutable.enPassantTarget,
     mutable.halfMoveClock, mutable.positionHistory, mutable.moveHistory, rules
   );
-  const inCheck = CheckRule.isInCheck(board, newSide);
+  const inCheck = CheckRule.isInCheck(finalBoard, newSide);
 
-  const san = toSAN(state, move, rules, board, status);
+  const san = toSAN(state, move, rules, finalBoard, status);
 
   const record: MoveRecord = { move, san, snapshotAfter: newSnapshot, statusAfter: status };
   const newHistory = state.history.slice(0, state.historyIndex).concat(record);
