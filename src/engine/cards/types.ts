@@ -12,4 +12,6 @@ export interface CardDef {
   readonly enabled?: boolean;
   readonly allowedFor?: Color[];
   readonly requiresTarget?: boolean;
+  readonly cost: number;
+  readonly banReasons?: string[];
 }

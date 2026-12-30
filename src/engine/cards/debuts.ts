@@ -116,13 +116,6 @@ export function berlinWall(board: Board, color: Color): Square[] {
   return placed;
 }
 
-/**
- * Проверка условия Суворова: в последних 3 записях истории была ли взята
- * фигура цвета color (то есть владельца карты).
- * В MoveRecord.capturedId указывает на съеденную фигуру, но её цвет нужно
- * взять из истории доски до хода. Проще: смотрим на предыдущий снапшот и
- * ищем фигуру с этим id — если её цвет совпадает с color, значит съели нашу.
- */
 export function canSuvorov(history: MoveRecord[], historyIndex: number, color: Color): boolean {
   const start = Math.max(0, historyIndex - 3);
   for (let i = start; i < historyIndex; i++) {
@@ -130,11 +123,35 @@ export function canSuvorov(history: MoveRecord[], historyIndex: number, color: C
     const capturedId = rec.move.capturedId;
     if (!capturedId) continue;
 
-    // Снимок ДО этого хода:
     const prevSnap = i > 0 ? history[i - 1]!.snapshotAfter : null;
     if (!prevSnap) continue;
     const captured = prevSnap.pieces.find(p => p.id === capturedId);
     if (captured && captured.piece.color === color) return true;
   }
   return false;
+}
+
+export function caesarDefection(board: Board, color: Color, target: Square): Square[] {
+  const half = Math.floor(board.height / 2);
+  const fromRank = color === 'white' ? 0 : half;
+  const toRank = color === 'white' ? half : board.height;
+  const enemy: Color = color === 'white' ? 'black' : 'white';
+
+  if (target.rank < fromRank || target.rank >= toRank) return [];
+  const p = board.get(target);
+  if (!p) return [];
+  if (p.color !== enemy) return [];
+  if (p.kind === 'king' || p.kind === 'queen') return [];
+
+  const converted: Piece = {
+    ...p,
+    color,
+    data: {
+      ...p.data,
+      hasMoved: true,
+      convertedBy: 'debut-caesar',
+    },
+  };
+  board.set(target, converted);
+  return [target];
 }

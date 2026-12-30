@@ -10,7 +10,7 @@ import { defaultRuleSet } from './rules/defaultRuleSet';
 import { PIECE_REGISTRY } from './registry';
 import { toSAN } from './notation';
 import type { EventBus } from './events';
-import { CARD_DEFS, chingisKhansKnights, hungryKazakh, peterTheGreat, berlinWall } from './cards/registry';
+import { CARD_DEFS, chingisKhansKnights, hungryKazakh, peterTheGreat, berlinWall, caesarDefection } from './cards/registry';
 import { dealInitialHand, DRAW_PER_TURN } from './cards/cardConfig';
 
 import './registry';
@@ -194,6 +194,7 @@ export function playCardWithResult(
   const hand = state.hands[color];
   const idx = hand.findIndex(c => c.id === cardInstanceId);
   if (idx === -1) return { state, spawned: [] };
+  if (hand[idx]!.used === true) return { state, spawned: [] };
 
   const def = CARD_DEFS[cardInstanceId];
   if (!def || !def.isPlayable(color)) return { state, spawned: [] };
@@ -220,17 +221,15 @@ export function playCardWithResult(
     const snap = prev ? prev.snapshotAfter : state.initialSnapshot;
     const status = prev ? prev.statusAfter : { kind: 'playing' as const };
 
-    const played = state.hands[color][idx]!;
     const newHands: Record<Color, CardInstance[]> = {
-      white: state.hands.white.filter((_, i) => !(color === 'white' && i === idx)),
-      black: state.hands.black.filter((_, i) => !(color === 'black' && i === idx)),
-    };
-    const newDiscards: Record<Color, CardInstance[]> = {
-      white: [...state.board.discards.white, ...(color === 'white' ? [played] : [])],
-      black: [...state.board.discards.black, ...(color === 'black' ? [played] : [])],
+      white: state.hands.white.map((c, i) =>
+        color === 'white' && i === idx ? { ...c, used: true } : c
+      ),
+      black: state.hands.black.map((c, i) =>
+        color === 'black' && i === idx ? { ...c, used: true } : c
+      ),
     };
 
-    // Списываем стоимость с ТЕКУЩИХ очков, не откатываем.
     const newPoints = {
       white: state.board.points.white - (color === 'white' ? def.cost : 0),
       black: state.board.points.black - (color === 'black' ? def.cost : 0),
@@ -241,7 +240,6 @@ export function playCardWithResult(
         board: {
           ...snap,
           hands: newHands,
-          discards: newDiscards,
           points: newPoints,
         },
         history: state.history,
@@ -267,6 +265,10 @@ export function playCardWithResult(
     spawned = [res];
   } else if (cardInstanceId === 'debut-berlin-wall') {
     spawned = berlinWall(board, color);
+  } else if (cardInstanceId === 'debut-caesar') {
+    if (!target) return { state, spawned: [] };
+    spawned = caesarDefection(board, color, target);
+    if (spawned.length === 0) return { state, spawned: [] };
   }
 
   if (CheckRule.isInCheck(board, color)) {
@@ -282,14 +284,14 @@ export function playCardWithResult(
   const newPosKey = computePositionKey(board, newSide, state.board.castlingRights, null);
   const fullPosHistory = [...posHistory, newPosKey];
 
-  const playedCard = state.hands[color][idx]!;
+  // Все карты одноразовые: помечаем used и оставляем в руке.
   const newHands: Record<Color, CardInstance[]> = {
-    white: state.hands.white.filter((_, i) => !(color === 'white' && i === idx)),
-    black: state.hands.black.filter((_, i) => !(color === 'black' && i === idx)),
-  };
-  const newDiscards: Record<Color, CardInstance[]> = {
-    white: [...state.board.discards.white, ...(color === 'white' ? [playedCard] : [])],
-    black: [...state.board.discards.black, ...(color === 'black' ? [playedCard] : [])],
+    white: state.hands.white.map((c, i) =>
+      color === 'white' && i === idx ? { ...c, used: true } : c
+    ),
+    black: state.hands.black.map((c, i) =>
+      color === 'black' && i === idx ? { ...c, used: true } : c
+    ),
   };
 
   const newPoints = {
@@ -308,7 +310,7 @@ export function playCardWithResult(
     positionKey: newPosKey,
     hands: newHands,
     decks: state.board.decks,
-    discards: newDiscards,
+    discards: state.board.discards,
     points: newPoints,
   };
 

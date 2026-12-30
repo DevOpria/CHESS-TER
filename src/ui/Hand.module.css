@@ -7,12 +7,40 @@
   gap: 8px;
 }
 
+.headerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .title {
   font-size: 13px;
   font-weight: 600;
   color: #ddd;
   text-transform: uppercase;
   letter-spacing: 0.5px;
+}
+
+.helpButton {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ddd;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.helpButton:hover {
+  background: #4ea1ff;
+  color: #0b0b0b;
 }
 
 .points {
@@ -44,9 +72,10 @@
 }
 
 .card {
+  width: 100%;
   display: flex;
   align-items: stretch;
-  gap: 10px;
+  gap: 0;
   text-align: left;
   padding: 0;
   background: linear-gradient(135deg, #3a2a5a 0%, #2a1a4a 100%);
@@ -54,8 +83,8 @@
   border-radius: 6px;
   color: #f5f5f5;
   cursor: pointer;
-  transition: transform 0.1s ease, box-shadow 0.1s ease;
   overflow: hidden;
+  transition: transform 0.1s ease, box-shadow 0.1s ease, opacity 0.25s ease, border-color 0.25s ease;
 }
 
 .card:hover:not(:disabled) {
@@ -64,14 +93,29 @@
 }
 
 .cardBlocked {
-  opacity: 0.5;
+  opacity: 0.55;
   cursor: not-allowed;
-  filter: grayscale(0.7);
 }
 
 .cardBlocked:hover {
   transform: none;
   box-shadow: none;
+}
+
+.cardUsed {
+  background: linear-gradient(135deg, #2e2e2e 0%, #232323 100%);
+  border-color: #555;
+  color: #cfcfcf;
+  cursor: not-allowed;
+  transition: background 0.4s ease, border-color 0.4s ease, opacity 0.4s ease;
+}
+
+.cardUsed .cardTitle {
+  color: #d8d8d8;
+}
+
+.cardUsed .cardCost {
+  color: #9a9a9a;
 }
 
 .cardPending {
@@ -89,17 +133,39 @@
   }
 }
 
-.cardCost {
+.cardCostWrap {
+  position: relative;
   flex: 0 0 40px;
   display: flex;
   align-items: center;
   justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+  border-right: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.cardCost {
   font-size: 22px;
   font-weight: 800;
   font-family: ui-monospace, monospace;
   color: #fff6d0;
-  background: rgba(0, 0, 0, 0.35);
-  border-right: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.cardCostStrike {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 50%;
+  height: 3px;
+  background: #ff4d4d;
+  border-radius: 2px;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1) 0.15s;
+  pointer-events: none;
+}
+
+.cardCostStrikeVisible {
+  transform: scaleX(1);
 }
 
 .cardBody {
@@ -107,7 +173,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 8px 10px 8px 0;
+  padding: 8px 10px;
   min-width: 0;
 }
 
@@ -118,25 +184,23 @@
 }
 
 .cardDetails {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition:
-    grid-template-rows 0.35s ease-in-out,
-    opacity 0.35s ease-in-out;
-  opacity: 0;
-}
-
-.cardDetailsOpen {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-
-.cardDetailsInner {
-  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-height: 0;
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  clip-path: inset(0 100% 0 0);
+  transition:
+    max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.3s ease-out,
+    clip-path 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.cardDetailsOpen {
+  max-height: 360px;
+  opacity: 1;
+  clip-path: inset(0 0 0 0);
 }
 
 .cardDesc {
@@ -153,8 +217,50 @@
   font-weight: 700;
 }
 
+.cardBan {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 10px;
+  color: #ff9a9a;
+  line-height: 1.35;
+}
+
+.cardBanTitle {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #ff6b6b;
+}
+
+.cardBanList {
+  font-style: italic;
+}
+
 .cardReason {
   font-size: 10px;
   color: #ff9a9a;
   font-style: italic;
+}
+
+.cardUsedLabel {
+  font-size: 10px;
+  color: #ff6b6b;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: 700;
+  animation: usedLabelIn 0.4s ease-out both;
+}
+
+@keyframes usedLabelIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

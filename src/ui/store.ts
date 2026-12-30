@@ -44,6 +44,20 @@ interface DeathAnim {
   durationMs: number;
 }
 
+interface Banner {
+  text: string;
+  key: number;
+  leaving: boolean;
+}
+
+interface RewindAnim {
+  active: boolean;
+  fromPieces: PrevPiece[];
+  toPieces: PrevPiece[];
+  durationMs: number;
+  phase: 'start' | 'end';
+}
+
 interface EngineSlice {
   game: GameState;
   rules: Rule[];
@@ -58,6 +72,8 @@ interface EngineSlice {
   suvorovUndoState: GameState | null;
   moveAnim: MoveAnim | null;
   deathAnims: DeathAnim[];
+  banner: Banner | null;
+  rewind: RewindAnim | null;
 
   selectSquare: (sq: Square | null) => void;
   tryMoveTo: (sq: Square) => void;
@@ -69,6 +85,11 @@ interface EngineSlice {
   clearMoveAnim: () => void;
   removeDeathAnim: (id: string) => void;
   cancelPendingCard: () => void;
+  showBanner: (text: string) => void;
+  hideBanner: (key: number) => void;
+  clearBanner: (key: number) => void;
+  setRewindPhase: (phase: 'start' | 'end') => void;
+  clearRewind: () => void;
   undo: () => void;
   redo: () => void;
   newGame: () => void;
@@ -78,11 +99,16 @@ const events = new EventBus();
 const KAZAKH_STEP_MS = 250;
 const MOVE_ANIM_MS = 180;
 const DEATH_ANIM_MS = 400;
+const BANNER_VISIBLE_MS = 2200;
+const BANNER_LEAVE_MS = 300;
+const REWIND_MS = 600;
 
 const emptyKazakhAnim = (): KazahAnim => ({
   active: false, cells: [], stepMs: 0, currentIndex: 0,
   targetCell: null, prevPieces: [], color: 'black',
 });
+
+let bannerCounter = 0;
 
 export const useGameStore = create<EngineSlice>((set, get) => ({
   game: createInitialState({ events }),
@@ -98,24 +124,85 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
   suvorovUndoState: null,
   moveAnim: null,
   deathAnims: [],
+  banner: null,
+  rewind: null,
+
+  showBanner: (text: string) => {
+    bannerCounter++;
+    const key = bannerCounter;
+    set({ banner: { text, key, leaving: false } });
+    setTimeout(() => {
+      const cur = get().banner;
+      if (cur && cur.key === key) {
+        set({ banner: { ...cur, leaving: true } });
+        setTimeout(() => {
+          const cur2 = get().banner;
+          if (cur2 && cur2.key === key) set({ banner: null });
+        }, BANNER_LEAVE_MS);
+      }
+    }, BANNER_VISIBLE_MS);
+  },
+
+  hideBanner: (key: number) => {
+    const cur = get().banner;
+    if (cur && cur.key === key) set({ banner: { ...cur, leaving: true } });
+  },
+
+  clearBanner: (key: number) => {
+    const cur = get().banner;
+    if (cur && cur.key === key) set({ banner: null });
+  },
+
+  setRewindPhase: (phase) => {
+    const { rewind } = get();
+    if (!rewind?.active) return;
+    set({ rewind: { ...rewind, phase } });
+  },
+
+  clearRewind: () => {
+    set({ rewind: null });
+  },
 
   selectSquare: (sq) => {
     if (get().kazakhAnim.active) return;
     const pending = get().pendingCardId;
     if (pending) {
       if (!sq) { set({ pendingCardId: null }); return; }
-      const found = get().game.board.pieces.find(
-        p => p.square.file === sq.file && p.square.rank === sq.rank
-      );
-      if (
-        found &&
-        found.piece.color === get().game.board.sideToMove &&
-        found.piece.kind === 'pawn'
-      ) {
-        get().playCardById(pending, sq);
-      } else {
-        set({ pendingCardId: null });
+      if (pending === 'debut-peter-great') {
+        const found = get().game.board.pieces.find(
+          p => p.square.file === sq.file && p.square.rank === sq.rank
+        );
+        if (
+          found &&
+          found.piece.color === get().game.board.sideToMove &&
+          found.piece.kind === 'pawn'
+        ) {
+          get().playCardById(pending, sq);
+        } else {
+          set({ pendingCardId: null });
+        }
+        return;
       }
+      if (pending === 'debut-caesar') {
+        const side = get().game.board.sideToMove;
+        const enemy = side === 'white' ? 'black' : 'white';
+        const half = Math.floor(get().game.board.height / 2);
+        const fromRank = side === 'white' ? 0 : half;
+        const toRank = side === 'white' ? half : get().game.board.height;
+        const found = get().game.board.pieces.find(
+          p => p.square.file === sq.file && p.square.rank === sq.rank
+        );
+        const valid =
+          !!found &&
+          found.piece.color === enemy &&
+          found.piece.kind !== 'king' &&
+          found.piece.kind !== 'queen' &&
+          sq.rank >= fromRank && sq.rank < toRank;
+        if (valid) get().playCardById(pending, sq);
+        else set({ pendingCardId: null });
+        return;
+      }
+      set({ pendingCardId: null });
       return;
     }
     const { game, rules } = get();
@@ -151,7 +238,10 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       m.from.file === selectedSquare.file && m.from.rank === selectedSquare.rank &&
       m.to.file === sq.file && m.to.rank === sq.rank
     );
-    const chosen = candidates[0];
+    const chosen =
+      candidates.find(m => m.promotion === 'queen') ??
+      candidates.find(m => !m.promotion) ??
+      candidates[0];
     if (!chosen) { set({ selectedSquare: null, legalTargets: [] }); return; }
 
     const movedFound = game.board.pieces.find(
@@ -163,7 +253,6 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
 
     const next = applyMove(game, chosen, rules, events);
 
-    // Звук хода
     if (capturedFound) playSound('capture');
     else if ((chosen.flags & (1 << 2)) !== 0 || (chosen.flags & (1 << 3)) !== 0) playSound('castle');
     else playSound('move');
@@ -213,7 +302,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       set({ pendingCardId: id, selectedSquare: null, legalTargets: [] });
       return;
     }
-    const { game, rules, events } = get();
+    const { game, rules, events, showBanner } = get();
     const color = game.board.sideToMove;
     const prevPieces: PrevPiece[] = game.board.pieces.map(p => ({
       id: p.id,
@@ -223,13 +312,24 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
 
     const res = playCardWithResult(game, id, rules, events, target);
 
-    playSound('card');
+    if (id !== 'debut-peter-great') {
+      showBanner(def?.title ?? id);
+      playSound('debut');
+    } else {
+      playSound('card');
+    }
+
     if (res.state.status.kind !== 'playing') playSound('gameover');
     else if (CheckRule.isInCheck(boardFromSnapshot(res.state.board), res.state.board.sideToMove)) {
       playSound('check');
     }
 
     if (id === 'debut-suvorov') {
+      const toPieces: PrevPiece[] = res.state.board.pieces.map(p => ({
+        id: p.id,
+        piece: p.piece,
+        square: p.square,
+      }));
       set({
         game: res.state,
         selectedSquare: null,
@@ -240,6 +340,13 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
         peterUndoState: null,
         moveAnim: null,
         deathAnims: [],
+        rewind: {
+          active: true,
+          fromPieces: prevPieces,
+          toPieces,
+          durationMs: REWIND_MS,
+          phase: 'start',
+        },
       });
       return;
     }
@@ -370,6 +477,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
         kazakhAnim: emptyKazakhAnim(),
         moveAnim: null,
         deathAnims: [],
+        rewind: null,
       });
       return;
     }
@@ -384,6 +492,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
         kazakhAnim: emptyKazakhAnim(),
         moveAnim: null,
         deathAnims: [],
+        rewind: null,
       });
       return;
     }
@@ -396,6 +505,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       kazakhAnim: emptyKazakhAnim(),
       moveAnim: null,
       deathAnims: [],
+      rewind: null,
     });
   },
 
@@ -413,6 +523,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       kazakhAnim: emptyKazakhAnim(),
       moveAnim: null,
       deathAnims: [],
+      rewind: null,
     });
   },
 
@@ -430,6 +541,8 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       kazakhAnim: emptyKazakhAnim(),
       moveAnim: null,
       deathAnims: [],
+      banner: null,
+      rewind: null,
     });
   },
 }));

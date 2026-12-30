@@ -235,3 +235,115 @@
 .piece {
   transition: transform 0.12s ease-out;
 }
+
+.debutBanner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 30;
+  padding: 12px 24px;
+  background: rgba(0, 0, 0, 0.78);
+  border: 2px solid rgba(255, 215, 106, 0.8);
+  border-radius: 10px;
+  color: #fff6d0;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-align: center;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 0 24px rgba(255, 215, 106, 0.35);
+  pointer-events: none;
+  white-space: nowrap;
+  animation: debutBannerIn 0.25s ease-out;
+}
+
+@keyframes debutBannerIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -60%) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.debutBannerLeaving {
+  animation: debutBannerOut 0.3s ease-in forwards;
+}
+
+@keyframes debutBannerOut {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -55%) scale(0.95);
+  }
+}
+
+.rewindGhost {
+  position: absolute;
+  pointer-events: none;
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: rewindFly 0.6s ease-in-out forwards;
+  --dx: 0%;
+  --dy: 0%;
+}
+
+@keyframes rewindFly {
+  from {
+    transform: translate(0, 0);
+    opacity: 1;
+  }
+  to {
+    transform: translate(var(--dx), var(--dy));
+    opacity: 1;
+  }
+}
+
+.rewindGhost {
+  position: absolute;
+  pointer-events: none;
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition-property: left, top;
+  transition-timing-function: ease-in-out;
+}
+
+.rewindGhostOut {
+  position: absolute;
+  pointer-events: none;
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: rewindFadeOut 0.6s ease-in forwards;
+}
+
+@keyframes rewindFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.rewindGhostIn {
+  position: absolute;
+  pointer-events: none;
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: rewindFadeIn 0.6s ease-out forwards;
+}
+
+@keyframes rewindFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

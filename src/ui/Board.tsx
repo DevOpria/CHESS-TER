@@ -24,6 +24,10 @@ export function Board() {
   const clearMoveAnim = useGameStore(s => s.clearMoveAnim);
   const deathAnims = useGameStore(s => s.deathAnims);
   const removeDeathAnim = useGameStore(s => s.removeDeathAnim);
+  const banner = useGameStore(s => s.banner);
+  const rewind = useGameStore(s => s.rewind);
+  const setRewindPhase = useGameStore(s => s.setRewindPhase);
+  const clearRewind = useGameStore(s => s.clearRewind);
 
   const { width, height } = game.board;
 
@@ -37,12 +41,9 @@ export function Board() {
     return () => clearTimeout(t);
   }, [kazakhAnim.active, kazakhAnim.currentIndex, kazakhAnim.stepMs]);
 
-  // Двухфазная анимация перемещения: старт -> следующий кадр -> end.
   useEffect(() => {
     if (!moveAnim?.active || moveAnim.phase !== 'start') return;
-    const raf = requestAnimationFrame(() => {
-      setMoveAnimPhase('end');
-    });
+    const raf = requestAnimationFrame(() => setMoveAnimPhase('end'));
     return () => cancelAnimationFrame(raf);
   }, [moveAnim?.active, moveAnim?.phase, setMoveAnimPhase]);
 
@@ -53,6 +54,18 @@ export function Board() {
   }, [moveAnim?.active, moveAnim?.phase, moveAnim?.durationMs, clearMoveAnim]);
 
   useEffect(() => {
+    if (!rewind?.active || rewind.phase !== 'start') return;
+    const raf = requestAnimationFrame(() => setRewindPhase('end'));
+    return () => cancelAnimationFrame(raf);
+  }, [rewind?.active, rewind?.phase, setRewindPhase]);
+
+  useEffect(() => {
+    if (!rewind?.active || rewind.phase !== 'end') return;
+    const t = setTimeout(() => clearRewind(), rewind.durationMs);
+    return () => clearTimeout(t);
+  }, [rewind?.active, rewind?.phase, rewind?.durationMs, clearRewind]);
+
+  useEffect(() => {
     if (deathAnims.length === 0) return;
     const timers = deathAnims.map(d =>
       setTimeout(() => removeDeathAnim(d.id), d.durationMs)
@@ -61,6 +74,7 @@ export function Board() {
   }, [deathAnims, removeDeathAnim]);
 
   const isAnim = kazakhAnim.active;
+  const isRewind = !!rewind?.active;
   const piecesSource = isAnim ? kazakhAnim.prevPieces : game.board.pieces;
 
   const board = boardFromSnapshot(game.board);
@@ -73,20 +87,13 @@ export function Board() {
     eatenCells.findIndex(c => c.file === file && c.rank === rank);
 
   const handleClick = (file: number, rank: number) => {
-    if (isAnim) return;
+    if (isAnim || isRewind) return;
     const sq = { file, rank };
-    if (
-      selectedSquare &&
-      legalTargets.some(t => t.file === file && t.rank === rank)
-    ) {
+    if (selectedSquare && legalTargets.some(t => t.file === file && t.rank === rank)) {
       tryMoveTo(sq);
       return;
     }
-    if (
-      selectedSquare &&
-      selectedSquare.file === file &&
-      selectedSquare.rank === rank
-    ) {
+    if (selectedSquare && selectedSquare.file === file && selectedSquare.rank === rank) {
       selectSquare(null);
       return;
     }
@@ -116,26 +123,50 @@ export function Board() {
               const idx = eatenIndex(file, rank);
               const hideEaten = isAnim && idx !== -1 && idx < kazakhAnim.currentIndex;
 
-              // Скрываем фигуру на клетке to, пока она летит (чтобы не было дубля).
               const hideMoveTo =
                 !!moveAnim?.active &&
                 moveAnim.to.file === file && moveAnim.to.rank === rank;
-              // Также скрываем исходную клетку, если там что-то осталось (для взятия/рокировки).
               const hideMoveFrom =
                 !!moveAnim?.active &&
                 moveAnim.from.file === file && moveAnim.from.rank === rank;
 
+              let hideRewind = false;
+              if (isRewind && rewind) {
+                for (const fp of rewind.fromPieces) {
+                  if (fp.square.file === file && fp.square.rank === rank) {
+                    hideRewind = true;
+                    break;
+                  }
+                }
+                if (!hideRewind) {
+                  for (const tp of rewind.toPieces) {
+                    if (tp.square.file === file && tp.square.rank === rank) {
+                      hideRewind = true;
+                      break;
+                    }
+                  }
+                }
+              }
+
               const isDark = (file + rank) % 2 === 1;
               const isSelected = !!selectedSquare &&
                 selectedSquare.file === file && selectedSquare.rank === rank;
-              const isLegalTarget = legalTargets.some(
-                t => t.file === file && t.rank === rank
-              );
+              const isLegalTarget = legalTargets.some(t => t.file === file && t.rank === rank);
+
               const isPendingTarget =
-                !!pendingCardId &&
-                !!found &&
-                found.piece.kind === 'pawn' &&
-                found.piece.color === game.board.sideToMove;
+                (!!pendingCardId && pendingCardId === 'debut-peter-great' &&
+                  !!found &&
+                  found.piece.kind === 'pawn' &&
+                  found.piece.color === game.board.sideToMove) ||
+                (!!pendingCardId && pendingCardId === 'debut-caesar' &&
+                  !!found &&
+                  found.piece.color !== game.board.sideToMove &&
+                  found.piece.kind !== 'king' &&
+                  found.piece.kind !== 'queen' &&
+                  (game.board.sideToMove === 'white'
+                    ? rank < Math.floor(height / 2)
+                    : rank >= Math.floor(height / 2)));
+
               const isLastMove = !!lastMove && (
                 (lastMove.from.file === file && lastMove.from.rank === rank) ||
                 (lastMove.to.file === file && lastMove.to.rank === rank)
@@ -149,7 +180,7 @@ export function Board() {
               const showFile = rank === 0;
               const showRank = file === 0;
 
-              const hidePiece = hideEaten || hideMoveTo || hideMoveFrom;
+              const hidePiece = hideEaten || hideMoveTo || hideMoveFrom || hideRewind;
 
               return (
                 <SquareView
@@ -201,6 +232,60 @@ export function Board() {
           </div>
         )}
 
+        {isRewind && rewind && (
+          <>
+            {rewind.fromPieces.map(fp => {
+              const tp = rewind.toPieces.find(p => p.id === fp.id);
+              if (tp) {
+                const pos = rewind.phase === 'start' ? fp.square : tp.square;
+                return (
+                  <div
+                    key={`rw-${fp.id}`}
+                    className={styles.rewindGhost}
+                    style={{
+                      ...cellStyle(pos.file, pos.rank),
+                      transitionDuration: `${rewind.durationMs}ms`,
+                    }}
+                  >
+                    <PieceView piece={fp.piece} />
+                  </div>
+                );
+              }
+              if (rewind.phase === 'start') {
+                return (
+                  <div
+                    key={`rw-out-${fp.id}`}
+                    className={styles.rewindGhostOut}
+                    style={{
+                      ...cellStyle(fp.square.file, fp.square.rank),
+                      animationDuration: `${rewind.durationMs}ms`,
+                    }}
+                  >
+                    <PieceView piece={fp.piece} />
+                  </div>
+                );
+              }
+              return null;
+            })}
+            {rewind.toPieces.map(tp => {
+              const fp = rewind.fromPieces.find(p => p.id === tp.id);
+              if (fp) return null;
+              return (
+                <div
+                  key={`rw-in-${tp.id}`}
+                  className={styles.rewindGhostIn}
+                  style={{
+                    ...cellStyle(tp.square.file, tp.square.rank),
+                    animationDuration: `${rewind.durationMs}ms`,
+                  }}
+                >
+                  <PieceView piece={tp.piece} />
+                </div>
+              );
+            })}
+          </>
+        )}
+
         {isAnim && currentCell && (
           <div
             className={styles.kazakhGhost}
@@ -210,6 +295,15 @@ export function Board() {
             }}
           >
             <PawnSvg color={kazakhAnim.color} />
+          </div>
+        )}
+
+        {banner && (
+          <div
+            key={banner.key}
+            className={`${styles.debutBanner} ${banner.leaving ? styles.debutBannerLeaving : ''}`}
+          >
+            {banner.text}
           </div>
         )}
       </div>

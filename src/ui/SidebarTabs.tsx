@@ -48,7 +48,6 @@ export function SidebarTabs() {
             <Hand expanded={expanded} />
           </div>
         )}
-
         {tab === 'history' && (
           <div key="history" className={styles.panel}>
             <MoveHistory />

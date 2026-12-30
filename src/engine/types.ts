@@ -20,6 +20,7 @@ export type CardId = string;
 export interface CardInstance {
   readonly id: CardId;
   readonly owner: Color;
+  readonly used?: boolean;
 }
 
 export const enum MoveFlag {
@@ -55,7 +56,6 @@ export interface MoveRecord {
   readonly san: string;
   readonly snapshotAfter: BoardSnapshot;
   readonly statusAfter: GameStatus;
-  /** Если запись — разыгрывание карты, здесь её id и владелец. */
   readonly cardId?: CardId;
 }
 
@@ -69,6 +69,9 @@ export interface BoardSnapshot {
   readonly halfMoveClock: number;
   readonly positionKey: string;
   readonly hands: Readonly<Record<Color, readonly CardInstance[]>>;
+  readonly decks: Readonly<Record<Color, readonly CardInstance[]>>;
+  readonly discards: Readonly<Record<Color, readonly CardInstance[]>>;
+  readonly points: Readonly<Record<Color, number>>;
 }
 
 export interface GameState {
