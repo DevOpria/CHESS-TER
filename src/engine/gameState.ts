@@ -11,7 +11,7 @@ import { PIECE_REGISTRY } from './registry';
 import { toSAN } from './notation';
 import type { EventBus } from './events';
 import { CARD_DEFS, chingisKhansKnights, hungryKazakh, peterTheGreat, berlinWall } from './cards/registry';
-import { getStartingDeck } from './cards/cardConfig';
+import { dealInitialHand, DRAW_PER_TURN } from './cards/cardConfig';
 
 import './registry';
 
@@ -32,15 +32,6 @@ let pieceCounter = 0;
 function nextId(prefix: string): string {
   pieceCounter++;
   return `${prefix}-${pieceCounter}`;
-}
-
-function initialHands(): Record<Color, CardInstance[]> {
-  const toInstances = (ids: string[], owner: Color): CardInstance[] =>
-    ids.map(id => ({ id, owner }));
-  return {
-    white: toInstances(getStartingDeck('white'), 'white'),
-    black: toInstances(getStartingDeck('black'), 'black'),
-  };
 }
 
 function hasKingLike(board: Board, color: Color): boolean {
@@ -82,7 +73,14 @@ export function createInitialState(config: EngineConfig = {}): GameState {
   }
 
   const board = Board.from(width, height, pieces);
-  const hands = initialHands();
+  const white = dealInitialHand('white');
+  const black = dealInitialHand('black');
+
+  const hands = { white: white.hand, black: black.hand };
+  const decks = { white: white.deck, black: black.deck };
+  const discards = { white: [] as CardInstance[], black: [] as CardInstance[] };
+  const points = { white: 0, black: 0 };
+
   const snapshot: BoardSnapshot = {
     width,
     height,
@@ -99,6 +97,9 @@ export function createInitialState(config: EngineConfig = {}): GameState {
       black: { kingSide: true, queenSide: true },
     }, null),
     hands,
+    decks,
+    discards,
+    points,
   };
 
   return {
@@ -158,8 +159,12 @@ function evaluateStatusFor(
   const legal = getLegalMoves(ctx, rules);
   const hasLegal = legal.length > 0;
   const inCheck = CheckRule.isInCheck(board, sideToMove);
+  const hasShadow = board.entries().some(e =>
+    e.piece.color === sideToMove && e.piece.data?.isShadowKing === true
+  );
 
   if (!hasLegal) {
+    if (hasShadow) return { kind: 'playing' };
     return inCheck
       ? { kind: 'checkmate', winner: sideToMove === 'white' ? 'black' : 'white' }
       : { kind: 'stalemate' };
@@ -196,6 +201,9 @@ export function playCardWithResult(
   if (def.enabled === false) return { state, spawned: [] };
   const allowed = def.allowedFor ?? ['white', 'black'];
   if (!allowed.includes(color)) return { state, spawned: [] };
+  if ((state.board.points[color] ?? 0) < def.cost) {
+    return { state, spawned: [] };
+  }
 
   const board = boardFromSnapshot(state.board);
 
@@ -212,14 +220,30 @@ export function playCardWithResult(
     const snap = prev ? prev.snapshotAfter : state.initialSnapshot;
     const status = prev ? prev.statusAfter : { kind: 'playing' as const };
 
+    const played = state.hands[color][idx]!;
     const newHands: Record<Color, CardInstance[]> = {
-      white: state.hands.white.filter(c => !(color === 'white' && c.id === cardInstanceId)),
-      black: state.hands.black.filter(c => !(color === 'black' && c.id === cardInstanceId)),
+      white: state.hands.white.filter((_, i) => !(color === 'white' && i === idx)),
+      black: state.hands.black.filter((_, i) => !(color === 'black' && i === idx)),
+    };
+    const newDiscards: Record<Color, CardInstance[]> = {
+      white: [...state.board.discards.white, ...(color === 'white' ? [played] : [])],
+      black: [...state.board.discards.black, ...(color === 'black' ? [played] : [])],
+    };
+
+    // Списываем стоимость с ТЕКУЩИХ очков, не откатываем.
+    const newPoints = {
+      white: state.board.points.white - (color === 'white' ? def.cost : 0),
+      black: state.board.points.black - (color === 'black' ? def.cost : 0),
     };
 
     return {
       state: {
-        board: snap,
+        board: {
+          ...snap,
+          hands: newHands,
+          discards: newDiscards,
+          points: newPoints,
+        },
         history: state.history,
         historyIndex: targetIndex,
         status,
@@ -258,9 +282,19 @@ export function playCardWithResult(
   const newPosKey = computePositionKey(board, newSide, state.board.castlingRights, null);
   const fullPosHistory = [...posHistory, newPosKey];
 
+  const playedCard = state.hands[color][idx]!;
   const newHands: Record<Color, CardInstance[]> = {
     white: state.hands.white.filter((_, i) => !(color === 'white' && i === idx)),
     black: state.hands.black.filter((_, i) => !(color === 'black' && i === idx)),
+  };
+  const newDiscards: Record<Color, CardInstance[]> = {
+    white: [...state.board.discards.white, ...(color === 'white' ? [playedCard] : [])],
+    black: [...state.board.discards.black, ...(color === 'black' ? [playedCard] : [])],
+  };
+
+  const newPoints = {
+    white: state.board.points.white - (color === 'white' ? def.cost : 0),
+    black: state.board.points.black - (color === 'black' ? def.cost : 0),
   };
 
   const newSnapshot: BoardSnapshot = {
@@ -273,6 +307,9 @@ export function playCardWithResult(
     halfMoveClock: state.board.halfMoveClock + 1,
     positionKey: newPosKey,
     hands: newHands,
+    decks: state.board.decks,
+    discards: newDiscards,
+    points: newPoints,
   };
 
   const status = evaluateStatusFor(
@@ -382,14 +419,12 @@ export function applyMove(
   const movedPiece = board.get(move.from);
   if (!movedPiece) return state;
 
-  // Базовое взятие по capturedId (обычные фигуры).
   const capturedPiece = move.capturedId ? board.findPiece(move.capturedId)?.piece : undefined;
   if (capturedPiece) {
     const c = board.findPiece(capturedPiece.id);
     if (c) board.remove(c.square);
   }
 
-  // Базовый перенос.
   board.remove(move.from);
   const placedPiece: Piece = { ...movedPiece, data: { ...movedPiece.data, hasMoved: true } };
   board.set(move.to, placedPiece);
@@ -405,11 +440,9 @@ export function applyMove(
     sideToMove: nextSide,
   };
 
-  // Спецэффекты хода — в правилах.
   for (const rule of rules) {
     rule.applyMove?.(ctx, move, board, mutable);
   }
-
   for (const rule of rules) {
     rule.onAfterMove?.(ctx, move, mutable);
   }
@@ -419,7 +452,42 @@ export function applyMove(
   mutable.positionHistory = [...mutable.positionHistory, newPosKey];
   mutable.moveHistory = [...mutable.moveHistory, move];
 
-  const hands = snapshot.hands;
+  const newPoints = {
+    white: snapshot.points.white + (snapshot.sideToMove === 'white' ? 1 : 0),
+    black: snapshot.points.black + (snapshot.sideToMove === 'black' ? 1 : 0),
+  };
+
+  const newHands: Record<Color, CardInstance[]> = {
+    white: [...snapshot.hands.white],
+    black: [...snapshot.hands.black],
+  };
+  const newDecks: Record<Color, CardInstance[]> = {
+    white: [...snapshot.decks.white],
+    black: [...snapshot.decks.black],
+  };
+  const newDiscards: Record<Color, CardInstance[]> = {
+    white: [...snapshot.discards.white],
+    black: [...snapshot.discards.black],
+  };
+
+  for (let i = 0; i < DRAW_PER_TURN; i++) {
+    if (newDecks[newSide].length > 0) {
+      const card = newDecks[newSide].shift()!;
+      newHands[newSide].push(card);
+    } else if (newDiscards[newSide].length > 0) {
+      const reshuffled = [...newDiscards[newSide]];
+      for (let k = reshuffled.length - 1; k > 0; k--) {
+        const j = Math.floor(Math.random() * (k + 1));
+        [reshuffled[k], reshuffled[j]] = [reshuffled[j]!, reshuffled[k]!];
+      }
+      newDiscards[newSide] = [];
+      newDecks[newSide] = reshuffled;
+      if (newDecks[newSide].length > 0) {
+        const card = newDecks[newSide].shift()!;
+        newHands[newSide].push(card);
+      }
+    }
+  }
 
   const newSnapshot: BoardSnapshot = {
     width: snapshot.width,
@@ -430,7 +498,10 @@ export function applyMove(
     enPassantTarget: mutable.enPassantTarget,
     halfMoveClock: mutable.halfMoveClock,
     positionKey: newPosKey,
-    hands,
+    hands: newHands,
+    decks: newDecks,
+    discards: newDiscards,
+    points: newPoints,
   };
 
   const status = evaluateStatusFor(
@@ -457,7 +528,7 @@ export function applyMove(
     historyIndex: newHistory.length,
     status,
     initialSnapshot: state.initialSnapshot,
-    hands,
+    hands: newHands,
   };
 }
 

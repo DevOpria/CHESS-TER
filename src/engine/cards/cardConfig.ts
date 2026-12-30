@@ -1,10 +1,10 @@
-import type { Color } from '../types';
+import type { Color, CardInstance } from '../types';
 import { CARD_DEFS } from './registry';
 
-/**
- * Возвращает список id карт, которые нужно выдать стороне color.
- * По умолчанию — все enabled-карты, у которых color входит в allowedFor.
- */
+/** Сколько карт добирается в начале хода (пока колода пустая — не используется). */
+export const DRAW_PER_TURN = 1;
+
+/** Список id карт, разрешённых стороне. */
 export function getStartingDeck(color: Color): string[] {
   return Object.values(CARD_DEFS)
     .filter(def => {
@@ -13,4 +13,14 @@ export function getStartingDeck(color: Color): string[] {
       return allowed.includes(color);
     })
     .map(def => def.id);
+}
+
+/** Все доступные карты сразу в руку, колода пустая. */
+export function dealInitialHand(color: Color): {
+  hand: CardInstance[];
+  deck: CardInstance[];
+} {
+  const ids = getStartingDeck(color);
+  const hand = ids.map(id => ({ id, owner: color }));
+  return { hand, deck: [] };
 }

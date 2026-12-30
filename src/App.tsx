@@ -1,17 +1,17 @@
 import React from 'react';
 import { Board } from './ui/Board';
 import { Status } from './ui/Status';
-import { MoveHistory } from './ui/MoveHistory';
 import { Controls } from './ui/Controls';
-import { Hand } from './ui/Hand';
+import { SidebarTabs } from './ui/SidebarTabs';
 import { VersionBadge } from './ui/VersionBadge';
+import { SoundToggle } from './ui/SoundToggle';
 import styles from './App.module.css';
 
 export default function App() {
   return (
     <div className={styles.app}>
       <header className={styles.header}>
-        <h1>Extensible Chess</h1>
+        <h1>CHESS-TER</h1>
       </header>
       <main className={styles.main}>
         <div className={styles.boardWrap}>
@@ -20,11 +20,11 @@ export default function App() {
         <aside className={styles.sidebar}>
           <Status />
           <Controls />
-          <Hand />
-          <MoveHistory />
+          <SidebarTabs />
         </aside>
       </main>
       <VersionBadge />
+      <SoundToggle />
     </div>
   );
 }

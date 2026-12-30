@@ -16,8 +16,12 @@ function hasOwnPawn(board: Board, color: Color): boolean {
   );
 }
 
+function enemyColor(color: Color): Color {
+  return color === 'white' ? 'black' : 'white';
+}
+
 function hasEnemyKnight(board: Board, color: Color): boolean {
-  const enemy: Color = color === 'white' ? 'black' : 'white';
+  const enemy = enemyColor(color);
   return board.entries().some(e =>
     e.piece.color === enemy && e.piece.kind === 'knight'
   );
@@ -47,13 +51,84 @@ function hasEmptyHalfSquare(board: Board, color: Color): boolean {
   return false;
 }
 
+/** Сколько коней противника съела команда color (по истории). */
+function countCapturedEnemyKnights(
+  history: MoveRecord[],
+  historyIndex: number,
+  color: Color
+): number {
+  const enemy = enemyColor(color);
+  let count = 0;
+  for (let i = 0; i < historyIndex; i++) {
+    const rec = history[i]!;
+    const capturedId = rec.move.capturedId;
+    if (!capturedId) continue;
+    const prevSnap = i > 0 ? history[i - 1]!.snapshotAfter : null;
+    if (!prevSnap) continue;
+    const captured = prevSnap.pieces.find(p => p.id === capturedId);
+    if (!captured) continue;
+    // Кто съел: цвет фигуры, которая ходила. Он есть в rec.move.pieceId — ищем в prevSnap.
+    const mover = prevSnap.pieces.find(p => p.id === rec.move.pieceId);
+    const moverColor = mover?.piece.color;
+    if (moverColor !== color) continue;
+    if (captured.piece.color === enemy && captured.piece.kind === 'knight') {
+      count++;
+    }
+  }
+  return count;
+}
+
+/** Сколько коней color находится на половине противника. */
+function countOwnKnightsOnEnemyHalf(board: Board, color: Color): number {
+  const half = Math.floor(board.height / 2);
+  const fromRank = color === 'white' ? half : 0;
+  const toRank = color === 'white' ? board.height : half;
+  let count = 0;
+  for (let rank = fromRank; rank < toRank; rank++) {
+    for (let file = 0; file < board.width; file++) {
+      const p = board.get({ file, rank });
+      if (p && p.color === color && p.kind === 'knight') count++;
+    }
+  }
+  return count;
+}
+
+function hasOwnQueenOnEnemyHalf(board: Board, color: Color): boolean {
+  const half = Math.floor(board.height / 2);
+  const fromRank = color === 'white' ? half : 0;
+  const toRank = color === 'white' ? board.height : half;
+  for (let rank = fromRank; rank < toRank; rank++) {
+    for (let file = 0; file < board.width; file++) {
+      const p = board.get({ file, rank });
+      if (p && p.color === color && p.kind === 'queen') return true;
+    }
+  }
+  return false;
+}
+
+/** Есть ли фигура противника на половине color. */
+function hasEnemyOnOwnHalf(board: Board, color: Color): boolean {
+  const half = Math.floor(board.height / 2);
+  const fromRank = color === 'white' ? 0 : half;
+  const toRank = color === 'white' ? half : board.height;
+  const enemy = enemyColor(color);
+  for (let rank = fromRank; rank < toRank; rank++) {
+    for (let file = 0; file < board.width; file++) {
+      const p = board.get({ file, rank });
+      if (p && p.color === enemy) return true;
+    }
+  }
+  return false;
+}
+
 export function getCardAvailability(
   cardId: string,
   board: Board,
   color: Color,
   anyKingInCheck: boolean,
   history: MoveRecord[],
-  historyIndex: number
+  historyIndex: number,
+  points: number
 ): CardAvailability {
   const def = CARD_DEFS[cardId];
   if (!def) return { ok: false, reason: 'Неизвестная карта' };
@@ -63,6 +138,9 @@ export function getCardAvailability(
   if (anyKingInCheck && !def.canPlayInCheck) {
     return { ok: false, reason: 'Нельзя играть во время шаха' };
   }
+  if (points < def.cost) {
+    return { ok: false, reason: `Недостаточно очков: нужно ${def.cost}` };
+  }
 
   switch (cardId) {
     case 'debut-peter-great':
@@ -70,21 +148,44 @@ export function getCardAvailability(
         return { ok: false, reason: 'Нет доступных пешек' };
       }
       break;
-    case 'debut-hungry-kazakh':
+
+    case 'debut-hungry-kazakh': {
+      const eaten = countCapturedEnemyKnights(history, historyIndex, color);
+      if (eaten < 3) {
+        return { ok: false, reason: `Нужно съесть 3 коней (съедено: ${eaten})` };
+      }
       if (!hasEnemyKnight(board, color)) {
         return { ok: false, reason: 'У противника нет коней' };
       }
       break;
-    case 'debut-berlin-wall':
-      if (!hasAvailableHalfLine(board, color)) {
-        return { ok: false, reason: 'Нет свободных клеток на вашей половине' };
+    }
+
+    case 'debut-chingis-knights': {
+      const onEnemyHalf = countOwnKnightsOnEnemyHalf(board, color);
+      const queenOnEnemyHalf = hasOwnQueenOnEnemyHalf(board, color);
+      const effective = onEnemyHalf + (onEnemyHalf === 1 && queenOnEnemyHalf ? 1 : 0);
+      if (effective < 2) {
+        return {
+          ok: false,
+          reason: 'Нужно 2 коня на половине противника (или 1 конь + ферзь)',
+        };
       }
-      break;
-    case 'debut-chingis-knights':
       if (!hasEmptyHalfSquare(board, color)) {
         return { ok: false, reason: 'Нет свободных клеток на вашей половине' };
       }
       break;
+    }
+
+    case 'debut-berlin-wall': {
+      if (!hasEnemyOnOwnHalf(board, color)) {
+        return { ok: false, reason: 'Фигура противника ещё не зашла на вашу половину' };
+      }
+      if (!hasAvailableHalfLine(board, color)) {
+        return { ok: false, reason: 'Нет свободных клеток на вашей половине' };
+      }
+      break;
+    }
+
     case 'debut-suvorov':
       if (historyIndex < 3) {
         return { ok: false, reason: 'Прошло меньше трёх ходов' };
@@ -93,6 +194,7 @@ export function getCardAvailability(
         return { ok: false, reason: 'За последние 3 хода вашу фигуру не съедали' };
       }
       break;
+
     default:
       break;
   }

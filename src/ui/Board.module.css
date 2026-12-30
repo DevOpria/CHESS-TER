@@ -176,3 +176,62 @@
   position: relative;
   /* ... остальные твои стили ... */
 }
+
+.deathGhost {
+  position: absolute;
+  pointer-events: none;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation-name: deathFadeUp;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+
+.deathGhost > * {
+  filter: drop-shadow(0 0 6px rgba(255, 0, 0, 0.8)) brightness(0.6) sepia(1) saturate(10) hue-rotate(-50deg);
+}
+
+@keyframes deathFadeUp {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-40px);
+  }
+}
+
+.moveGhost {
+  position: absolute;
+  pointer-events: none;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition-property: left, top, transform;
+  transition-timing-function: ease-in-out;
+}
+
+.moveGhost {
+  position: absolute;
+  pointer-events: none;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition-property: left, top;
+  transition-timing-function: ease-in-out;
+}
+
+/* Увеличение выбранной фигуры в пределах клетки */
+.selected .piece {
+  transform: scale(1.1);
+  transition: transform 0.12s ease-out;
+}
+
+.piece {
+  transition: transform 0.12s ease-out;
+}

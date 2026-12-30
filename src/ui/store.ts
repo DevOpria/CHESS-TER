@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { GameState, Move, Square, Piece, PieceId } from '@engine/types';
+import type { GameState, Move, Square, Piece, PieceId, Color } from '@engine/types';
 import {
   applyMove, createInitialState, redo as engineRedo, undo as engineUndo,
   playCardWithResult, boardFromSnapshot,
@@ -9,6 +9,8 @@ import { getLegalMoves, buildRuleContext } from '@engine/moveGeneration';
 import { EventBus } from '@engine/events';
 import type { Rule } from '@engine/rules/Rule';
 import { CARD_DEFS } from '@engine/cards/registry';
+import { CheckRule } from '@engine/rules/CheckRule';
+import { playSound } from './sound';
 
 interface PrevPiece {
   id: PieceId;
@@ -23,6 +25,23 @@ interface KazahAnim {
   currentIndex: number;
   targetCell: Square | null;
   prevPieces: PrevPiece[];
+  color: Color;
+}
+
+interface MoveAnim {
+  active: boolean;
+  from: Square;
+  to: Square;
+  piece: Piece;
+  durationMs: number;
+  phase: 'start' | 'end';
+}
+
+interface DeathAnim {
+  id: string;
+  square: Square;
+  piece: Piece;
+  durationMs: number;
 }
 
 interface EngineSlice {
@@ -37,6 +56,8 @@ interface EngineSlice {
   pendingCardId: string | null;
   peterUndoState: GameState | null;
   suvorovUndoState: GameState | null;
+  moveAnim: MoveAnim | null;
+  deathAnims: DeathAnim[];
 
   selectSquare: (sq: Square | null) => void;
   tryMoveTo: (sq: Square) => void;
@@ -44,6 +65,9 @@ interface EngineSlice {
   clearSpawnAnim: () => void;
   advanceKazakhAnim: () => void;
   stopKazakhAnim: () => void;
+  setMoveAnimPhase: (phase: 'start' | 'end') => void;
+  clearMoveAnim: () => void;
+  removeDeathAnim: (id: string) => void;
   cancelPendingCard: () => void;
   undo: () => void;
   redo: () => void;
@@ -52,6 +76,13 @@ interface EngineSlice {
 
 const events = new EventBus();
 const KAZAKH_STEP_MS = 250;
+const MOVE_ANIM_MS = 180;
+const DEATH_ANIM_MS = 400;
+
+const emptyKazakhAnim = (): KazahAnim => ({
+  active: false, cells: [], stepMs: 0, currentIndex: 0,
+  targetCell: null, prevPieces: [], color: 'black',
+});
 
 export const useGameStore = create<EngineSlice>((set, get) => ({
   game: createInitialState({ events }),
@@ -61,12 +92,12 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
   legalTargets: [],
   lastMove: null,
   spawnAnim: {},
-  kazakhAnim: {
-    active: false, cells: [], stepMs: 0, currentIndex: 0, targetCell: null, prevPieces: [],
-  },
+  kazakhAnim: emptyKazakhAnim(),
   pendingCardId: null,
   peterUndoState: null,
   suvorovUndoState: null,
+  moveAnim: null,
+  deathAnims: [],
 
   selectSquare: (sq) => {
     if (get().kazakhAnim.active) return;
@@ -89,6 +120,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
     }
     const { game, rules } = get();
     if (!sq) { set({ selectedSquare: null, legalTargets: [] }); return; }
+    playSound('select');
     const board = boardFromSnapshot(game.board);
     const ctx = buildRuleContext(
       board, game.board.sideToMove, game.board.castlingRights,
@@ -121,10 +153,56 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
     );
     const chosen = candidates[0];
     if (!chosen) { set({ selectedSquare: null, legalTargets: [] }); return; }
+
+    const movedFound = game.board.pieces.find(
+      p => p.square.file === chosen.from.file && p.square.rank === chosen.from.rank
+    );
+    const capturedFound = chosen.capturedId
+      ? game.board.pieces.find(p => p.id === chosen.capturedId)
+      : undefined;
+
     const next = applyMove(game, chosen, rules, events);
+
+    // Звук хода
+    if (capturedFound) playSound('capture');
+    else if ((chosen.flags & (1 << 2)) !== 0 || (chosen.flags & (1 << 3)) !== 0) playSound('castle');
+    else playSound('move');
+
+    if (next.status.kind !== 'playing') {
+      playSound('gameover');
+    } else if (CheckRule.isInCheck(boardFromSnapshot(next.board), next.board.sideToMove)) {
+      playSound('check');
+    }
+
+    const deathAnims: DeathAnim[] = [];
+    if (capturedFound) {
+      deathAnims.push({
+        id: `${capturedFound.id}-${Date.now()}`,
+        square: capturedFound.square,
+        piece: capturedFound.piece,
+        durationMs: DEATH_ANIM_MS,
+      });
+    }
+
     set({
-      game: next, selectedSquare: null, legalTargets: [],
-      lastMove: chosen, spawnAnim: {}, peterUndoState: null, suvorovUndoState: null,
+      game: next,
+      selectedSquare: null,
+      legalTargets: [],
+      lastMove: chosen,
+      spawnAnim: {},
+      peterUndoState: null,
+      suvorovUndoState: null,
+      moveAnim: movedFound
+        ? {
+            active: true,
+            from: chosen.from,
+            to: chosen.to,
+            piece: movedFound.piece,
+            durationMs: MOVE_ANIM_MS,
+            phase: 'start',
+          }
+        : null,
+      deathAnims,
     });
   },
 
@@ -136,6 +214,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       return;
     }
     const { game, rules, events } = get();
+    const color = game.board.sideToMove;
     const prevPieces: PrevPiece[] = game.board.pieces.map(p => ({
       id: p.id,
       piece: p.piece,
@@ -143,6 +222,12 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
     }));
 
     const res = playCardWithResult(game, id, rules, events, target);
+
+    playSound('card');
+    if (res.state.status.kind !== 'playing') playSound('gameover');
+    else if (CheckRule.isInCheck(boardFromSnapshot(res.state.board), res.state.board.sideToMove)) {
+      playSound('check');
+    }
 
     if (id === 'debut-suvorov') {
       set({
@@ -153,6 +238,8 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
         pendingCardId: null,
         suvorovUndoState: game,
         peterUndoState: null,
+        moveAnim: null,
+        deathAnims: [],
       });
       return;
     }
@@ -166,6 +253,8 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
         pendingCardId: null,
         peterUndoState: game,
         suvorovUndoState: null,
+        moveAnim: null,
+        deathAnims: [],
       });
       return;
     }
@@ -181,6 +270,8 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
         pendingCardId: null,
         peterUndoState: null,
         suvorovUndoState: null,
+        moveAnim: null,
+        deathAnims: [],
         kazakhAnim: {
           active: true,
           cells: res.spawned,
@@ -188,6 +279,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
           currentIndex: 0,
           targetCell,
           prevPieces,
+          color,
         },
       });
       return;
@@ -196,7 +288,9 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
     if (res.spawned.length === 0) {
       set({
         game: res.state, selectedSquare: null, legalTargets: [],
-        spawnAnim: {}, pendingCardId: null, peterUndoState: null, suvorovUndoState: null,
+        spawnAnim: {}, pendingCardId: null,
+        peterUndoState: null, suvorovUndoState: null,
+        moveAnim: null, deathAnims: [],
       });
       return;
     }
@@ -211,7 +305,9 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
     }
     set({
       game: res.state, selectedSquare: null, legalTargets: [],
-      spawnAnim: anim, pendingCardId: null, peterUndoState: null, suvorovUndoState: null,
+      spawnAnim: anim, pendingCardId: null,
+      peterUndoState: null, suvorovUndoState: null,
+      moveAnim: null, deathAnims: [],
     });
   },
 
@@ -222,6 +318,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
   advanceKazakhAnim: () => {
     const { kazakhAnim } = get();
     if (!kazakhAnim.active) return;
+    playSound('kazakhStep');
     const next = kazakhAnim.currentIndex + 1;
     if (next >= kazakhAnim.cells.length) {
       set({
@@ -237,11 +334,22 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
   },
 
   stopKazakhAnim: () => {
-    set({
-      kazakhAnim: {
-        active: false, cells: [], stepMs: 0, currentIndex: 0, targetCell: null, prevPieces: [],
-      },
-    });
+    set({ kazakhAnim: emptyKazakhAnim() });
+  },
+
+  setMoveAnimPhase: (phase) => {
+    const { moveAnim } = get();
+    if (!moveAnim?.active) return;
+    set({ moveAnim: { ...moveAnim, phase } });
+  },
+
+  clearMoveAnim: () => {
+    set({ moveAnim: null });
+  },
+
+  removeDeathAnim: (id: string) => {
+    const { deathAnims } = get();
+    set({ deathAnims: deathAnims.filter(d => d.id !== id) });
   },
 
   cancelPendingCard: () => {
@@ -250,6 +358,7 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
 
   undo: () => {
     const { game, suvorovUndoState, peterUndoState } = get();
+    playSound('undo');
     if (suvorovUndoState) {
       set({
         game: suvorovUndoState,
@@ -258,9 +367,9 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
         spawnAnim: {},
         pendingCardId: null,
         suvorovUndoState: null,
-        kazakhAnim: {
-          active: false, cells: [], stepMs: 0, currentIndex: 0, targetCell: null, prevPieces: [],
-        },
+        kazakhAnim: emptyKazakhAnim(),
+        moveAnim: null,
+        deathAnims: [],
       });
       return;
     }
@@ -272,9 +381,9 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
         spawnAnim: {},
         pendingCardId: null,
         peterUndoState: null,
-        kazakhAnim: {
-          active: false, cells: [], stepMs: 0, currentIndex: 0, targetCell: null, prevPieces: [],
-        },
+        kazakhAnim: emptyKazakhAnim(),
+        moveAnim: null,
+        deathAnims: [],
       });
       return;
     }
@@ -284,14 +393,15 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       legalTargets: [],
       spawnAnim: {},
       pendingCardId: null,
-      kazakhAnim: {
-        active: false, cells: [], stepMs: 0, currentIndex: 0, targetCell: null, prevPieces: [],
-      },
+      kazakhAnim: emptyKazakhAnim(),
+      moveAnim: null,
+      deathAnims: [],
     });
   },
 
   redo: () => {
     const { game } = get();
+    playSound('redo');
     set({
       game: engineRedo(game),
       selectedSquare: null,
@@ -300,13 +410,14 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       pendingCardId: null,
       peterUndoState: null,
       suvorovUndoState: null,
-      kazakhAnim: {
-        active: false, cells: [], stepMs: 0, currentIndex: 0, targetCell: null, prevPieces: [],
-      },
+      kazakhAnim: emptyKazakhAnim(),
+      moveAnim: null,
+      deathAnims: [],
     });
   },
 
   newGame: () => {
+    playSound('newgame');
     set({
       game: createInitialState({ events }),
       selectedSquare: null,
@@ -316,9 +427,9 @@ export const useGameStore = create<EngineSlice>((set, get) => ({
       pendingCardId: null,
       peterUndoState: null,
       suvorovUndoState: null,
-      kazakhAnim: {
-        active: false, cells: [], stepMs: 0, currentIndex: 0, targetCell: null, prevPieces: [],
-      },
+      kazakhAnim: emptyKazakhAnim(),
+      moveAnim: null,
+      deathAnims: [],
     });
   },
 }));

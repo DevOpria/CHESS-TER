@@ -9,13 +9,6 @@ export class Pawn extends AbstractPiece {
     return this.color === 'white' ? 1 : -1;
   }
 
-  private startRank(): number {
-    return this.color === 'white' ? 1 : this.board_height() - 2;
-  }
-
-  // Размер берётся из доски при генерации — хак с методом не нужен.
-  private board_height(): number { return 8; }
-
   getAttackSquares(board: Board, pos: Square): Set<string> {
     const out = new Set<string>();
     const dir = this.direction();
@@ -32,7 +25,6 @@ export class Pawn extends AbstractPiece {
     const fwd = add(pos, 0, dir);
     if (inBounds(fwd, board.width, board.height) && !board.get(fwd)) {
       out.add(`${fwd.file},${fwd.rank}`);
-      // двойной ход
       const start = this.color === 'white' ? 1 : board.height - 2;
       if (pos.rank === start) {
         const fwd2 = add(pos, 0, dir * 2);
@@ -45,7 +37,10 @@ export class Pawn extends AbstractPiece {
       const s = add(pos, df, dir);
       if (!inBounds(s, board.width, board.height)) continue;
       const target = board.get(s);
-      if (target && target.color !== this.color) {
+      if (!target) continue;
+      // Вражеская фигура — обычное взятие.
+      // Своя фигура с immobile=true (берлинская стена) — тоже можно съесть.
+      if (target.color !== this.color || target.data?.immobile === true) {
         out.add(`${s.file},${s.rank}`);
       }
     }
